@@ -6,6 +6,7 @@ import DocumentPreview from '../components/DocumentPreview'
 const emptyForm = {
   firstName: '',
   lastName: '',
+  investmentFacilitator: '',
   contactNumbers: [''],
   inheritorName: '',
   inheritorContactNumbers: [''],
@@ -68,7 +69,7 @@ function InvestorsPage() {
   const loadInvestors = useCallback(async () => {
     const { data: investorRows, error: investorError } = await supabase
       .from('investors')
-      .select('id, first_name, last_name, inheritor_name, nic_r2_key, created_at')
+      .select('id, first_name, last_name, inheritor_name, investment_facilitator, nic_r2_key, created_at')
       .order('last_name', { ascending: true })
       .order('first_name', { ascending: true })
     if (investorError) {
@@ -206,10 +207,11 @@ function InvestorsPage() {
       return
     }
     if (editingInvestorId) {
-      const { error: updateError } = await supabase.rpc('update_investor_details', {
+      const { error: updateError } = await supabase.rpc('update_investor_with_facilitator', {
         p_investor_id: editingInvestorId, p_first_name: form.firstName.trim(), p_last_name: form.lastName.trim(),
         p_contact_numbers: form.contactNumbers.map((phone) => phone.trim()).filter(Boolean),
         p_inheritor_name: form.inheritorName.trim(),
+        p_investment_facilitator: form.investmentFacilitator.trim(),
         p_inheritor_contact_numbers: form.inheritorContactNumbers.map((phone) => phone.trim()).filter(Boolean),
       })
       if (updateError) { setFormError(updateError.message); setSaving(false); return }
@@ -221,11 +223,12 @@ function InvestorsPage() {
       else setNotice('Investor updated.')
       return
     }
-    const { data: created, error: createError } = await supabase.rpc('create_investor_with_investment', {
+    const { data: created, error: createError } = await supabase.rpc('create_investor_with_facilitator', {
       p_first_name: form.firstName.trim(),
       p_last_name: form.lastName.trim(),
       p_contact_numbers: form.contactNumbers.map((phone) => phone.trim()).filter(Boolean),
       p_inheritor_name: form.inheritorName.trim(),
+        p_investment_facilitator: form.investmentFacilitator.trim(),
       p_inheritor_contact_numbers: form.inheritorContactNumbers.map((phone) => phone.trim()).filter(Boolean),
       p_amount: initialAmount,
       p_investment_date: form.initialDate || null,
@@ -315,6 +318,7 @@ function InvestorsPage() {
     setForm({ ...emptyForm, firstName: investor.first_name, lastName: investor.last_name,
       contactNumbers: phoneList(investor.contacts, 'investor').length ? phoneList(investor.contacts, 'investor') : [''],
       inheritorName: investor.inheritor_name,
+      investmentFacilitator: investor.investment_facilitator || '',
       inheritorContactNumbers: phoneList(investor.contacts, 'inheritor').length ? phoneList(investor.contacts, 'inheritor') : [''] })
     setFormError(''); setModalOpen(true)
   }
@@ -460,6 +464,7 @@ function InvestorsPage() {
                 <div className="investor-summary"><div><span>Current balance</span><strong>{formatAmount(totals.added - totals.withdrawn)}</strong></div><div><span>Added</span><strong>{formatAmount(totals.added)}</strong></div><div><span>Withdrawn</span><strong>{formatAmount(totals.withdrawn)}</strong></div><button type="button" className="investor-expand" aria-expanded={expanded} onClick={() => setExpandedInvestorId(expanded ? null : investor.id)}>{expanded ? 'Hide details' : 'View details'} <span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button></div>
                 {expanded && <div className="investor-expanded"><div className="record-actions"><button type="button" onClick={() => editInvestor(investor)}>Edit investor</button><button type="button" className="record-delete" onClick={() => deleteInvestor(investor)}>Delete investor</button>{investor.nic_r2_key && <button type="button" className="record-delete" onClick={async () => { if (!window.confirm("Delete this NID document?")) return; try { await deleteNic(investor); await loadInvestors(); setNotice("NID document deleted.") } catch (error) { setLoadError(error.message) } }}>Delete NID</button>}</div><div className="investor-details">
                   <div><span className="detail-label">Contact numbers</span><p>{displayPhones(investorPhones)}</p></div>
+                  <div><span className="detail-label">Investment facilitator</span><p>{investor.investment_facilitator || '—'}</p></div>
                   <div><span className="detail-label">Inheritor</span><p>{investor.inheritor_name}</p></div>
                   <div><span className="detail-label">Inheritor numbers</span><p>{displayPhones(inheritorPhones)}</p></div>
                 </div>
@@ -485,6 +490,7 @@ function InvestorsPage() {
               <label>First name<input value={form.firstName} onChange={(event) => updateField('firstName', event.target.value)} autoFocus /></label>
               <label>Last name<input value={form.lastName} onChange={(event) => updateField('lastName', event.target.value)} /></label>
             </div>
+            <label className="full-label">Investment facilitator (optional)<input value={form.investmentFacilitator} onChange={(event) => updateField('investmentFacilitator', event.target.value)} placeholder="Facilitator’s name" /></label>
             <div className="dynamic-field-group">
               <div className="dynamic-field-heading"><span>Contact numbers</span><button type="button" onClick={() => addPhone('contactNumbers')}>+ Add number</button></div>
               {form.contactNumbers.map((phone, index) => <div className="phone-input-row" key={`investor-phone-${index}`}>
