@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import Sidebar from '../components/Sidebar'
 import InvestorsPage from './InvestorsPage'
-import PartnersPage from './PartnersPage'
-import MuzaribsPage from './MuzaribsPage'
+import PeoplePage from './PeoplePage'
 import ProjectsPage from './ProjectsPage'
 import ExpensesPage from './ExpensesPage'
 import ProfitPage from './ProfitPage'
@@ -22,7 +21,7 @@ function DashboardPage({ onSignOut }) {
     <main className="dashboard-layout">
       <Sidebar onSignOut={onSignOut} page={page} onNavigate={navigate} />
       <div className="dashboard-content">
-        {page === 'partners' ? <PartnersPage /> : page === 'muzaribs' ? <MuzaribsPage /> : page === 'projects' ? <ProjectsPage /> : page === 'expenses' ? <ExpensesPage /> : page === 'profit' ? <ProfitPage /> : <InvestorsPage />}
+        {['partners', 'muzaribs'].includes(page) ? <PeoplePage kind={page} onNavigate={navigate} /> : page === 'projects' ? <ProjectsPage /> : page === 'expenses' ? <ExpensesPage /> : page === 'profit' ? <ProfitPage /> : <InvestorsPage />}
       </div>
     </main>
   )
