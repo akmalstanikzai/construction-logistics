@@ -584,3 +584,10 @@ form label { display: block; margin-bottom: 9px; font-size: 12px; color: #334a62
 .register-switch button:hover { color: #113d69; background-color: rgba(36, 106, 159, .05); }
 .register-switch button:focus-visible { outline: 3px solid #246a9f; outline-offset: -3px; }
 @media (prefers-reduced-motion: reduce) { .register-switch::before, .register-switch button { transition: none; } }
+
+.project-workflow-actions { display: flex; justify-content: flex-end; padding: 0 24px 20px; }
+.project-workflow-actions .add-investor-button:disabled { opacity: .65; cursor: not-allowed; }
+
+.investor-shares { margin: 20px 0; min-width: 0; }
+.investor-shares .project-doc-heading { flex-wrap: wrap; gap: 12px; }
+.investor-shares .musharekah-table { min-width: 560px; }
