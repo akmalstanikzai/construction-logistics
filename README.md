@@ -61,3 +61,14 @@ Submit now changes the project status and atomically saves investor names, submi
 Profit & loss allocates the investor pool using these average daily percentages. Murabeha and Muzarebah use the investor amount after existing charity/remuneration deductions, or the investor portion of a loss. Musharekah first splits the result by expense funding, then divides only the shared investor pool among investors. The shares freeze on submission; expense records and financial settings continue to determine the pool amount. Shares refresh on page focus, once per minute, and using Refresh shares.
 
 Run JavaScript tests with `node --test src/lib/*.test.js`. Run `supabase/tests/project_investor_shares.sql` with `psql -v ON_ERROR_STOP=1` against a disposable database with all migrations applied; fixtures roll back.
+
+
+## Completion and investor balances
+
+Apply `supabase/migrations/20261203111428_project_investor_settlements.sql` after the investor-shares migration, then deploy the frontend. Submit and Complete open a preview showing the investor pool, each time-weighted share, signed profit/loss, and balances before/after completion. Submit freezes ownership only. Confirming Complete atomically saves the final settlement and adds permanent, project-linked profit credits or loss debits to `investments`, effective on the Kabul completion date. These entries participate in company balances and future project shares. Investment history and reports distinguish them from manual deposits and withdrawals.
+
+The server calculates amounts from persisted expenses and settings; unsaved Profit & loss edits do not affect settlement. Murabeha, Muzarebah, and Musharekah follow the existing formulas. Rounding allocates every cent, including any explicitly unfunded portion (shown as unallocated and never posted to an investor). A server preview token rejects stale confirmations. Project row locks and a unique project/investor ledger index prevent duplicate or partial settlement, including simultaneous completion requests. Missing investors or losses exceeding available balances block the entire completion.
+
+Completed settlements, their ledger entries, and the underlying project financial inputs cannot be edited or deleted. Projects must be submitted before completion. The project form retains the existing status; use Submit or Complete to review investor amounts. Legacy completed projects are never posted retroactively. No migration credits or debits existing investor accounts automatically.
+
+Run `supabase/tests/project_investor_settlements.sql` on a clean disposable database after all migrations. It checks profit credits, loss debits, default and custom tax/allocation math, stale previews, insufficient-balance rollback, rounding, repeat completion, financial locks, and API permissions. JavaScript balance/report helpers are covered by `node --test src/lib/*.test.js`.

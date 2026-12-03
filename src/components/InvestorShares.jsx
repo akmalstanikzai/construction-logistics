@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
+import { SettlementTable } from './ProjectSettlement'
 import { allocateInvestorPool } from '../lib/investorAllocation'
 
 const money = (value) => Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -9,8 +10,8 @@ export default function InvestorShares({ projectId, amount }) {
   const [revision, setRevision] = useState(0)
   useEffect(() => {
     let active = true
-    supabase.rpc('project_investor_shares', { p_project_id: projectId }).then(({ data, error }) => {
-      if (active) setState({ projectId, data, error: error?.message, loading: false })
+    Promise.all([supabase.rpc('project_investor_shares', { p_project_id: projectId }), supabase.rpc('calculate_project_settlement', { p_project_id: projectId })]).then(([shares, settlement]) => {
+      if (active) setState({ projectId, data: shares.data, settlement: settlement.data, settlementError: settlement.error?.message, error: shares.error?.message, loading: false })
     })
     const refreshOnFocus = () => setRevision((value) => value + 1)
     window.addEventListener('focus', refreshOnFocus)
@@ -19,7 +20,8 @@ export default function InvestorShares({ projectId, amount }) {
   }, [projectId, revision])
   const refresh = () => { setState({ loading: true }); setRevision((value) => value + 1) }
   const data = state.data
-  const allocations = amount === undefined || !data || data.unavailable ? [] : allocateInvestorPool(data, amount)
+  const allocations = state.settlement?.posted_at ? state.settlement.rows : amount === undefined || !data || data.unavailable ? [] : allocateInvestorPool(data, amount)
+  const showSettlement = state.settlement && (amount === undefined || state.settlement.posted_at)
   return <section className="profit-panel investor-shares" aria-label="Investor ownership shares">
     <div className="project-doc-heading"><h3>Investor shares</h3><button type="button" className="cancel-button" onClick={refresh}>Refresh shares</button></div>
     {state.loading || state.projectId !== projectId ? <p role="status">Loading investor shares…</p> : state.error ? <p role="alert">Could not load investor shares: {state.error}</p> : data?.unavailable ? <p role="status">{data.unavailable}</p> : <>
@@ -29,6 +31,8 @@ export default function InvestorShares({ projectId, amount }) {
         {Number(data.unallocated_percentage) > 0 && <tr><th scope="row">Unallocated (no invested balance)</th><td>—</td><td>—</td><td>{Number(data.unallocated_percentage).toFixed(2)}%</td>{amount !== undefined && <td>{money(allocations.find((item) => item.id === 'unallocated')?.allocation)}</td>}</tr>}
       </tbody></table></div>
       {amount !== undefined && <p className="profit-help">Investor pool: {money(amount)}. Allocated using each investor’s average daily percentage, with rounding to cents. Project expenses and financial settings still determine the pool amount.</p>}
+      {amount === undefined && state.settlementError && <p className="profit-help">Profit and loss unavailable: {state.settlementError}</p>}
+      {showSettlement && <><SettlementTable data={state.settlement} />{state.settlement.posted_at && <p className="profit-help">Posted on {state.settlement.posting_date}. Balance columns show the amounts recorded at completion.</p>}</>}
       {!data.rows.length && <p>No investors recorded for this period.</p>}
     </>}
   </section>

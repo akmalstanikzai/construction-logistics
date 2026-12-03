@@ -22,8 +22,8 @@ do $$ declare s jsonb; begin
  if (s->'rows'->0->>'weighted_percentage')::numeric <> 10 then raise exception 'Same-day change must apply that day'; end if;
 end $$;
 reset role;
-insert into public.projects(id, name, code_number, start_date, status) values
- ('00000000-0000-0000-0000-000000000021', 'Snapshot test', 'SNAPSHOT-TEST', (statement_timestamp() at time zone 'Asia/Kabul')::date, 'in_progress');
+insert into public.projects(id, name, code_number, total_price, project_base, start_date, status) values
+ ('00000000-0000-0000-0000-000000000021', 'Snapshot test', 'SNAPSHOT-TEST', 0, 'Murabeha', (statement_timestamp() at time zone 'Asia/Kabul')::date, 'in_progress');
 set local role authenticated;
 update public.projects set status='submitted' where id='00000000-0000-0000-0000-000000000021';
 create temporary table saved_snapshot as select public.project_investor_shares('00000000-0000-0000-0000-000000000021') as data;

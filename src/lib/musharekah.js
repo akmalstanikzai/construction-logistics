@@ -3,7 +3,7 @@
 export function allocateMusharekah(expenses, partners, netResult) {
   const sources = new Map([
     ['', { id: '', name: 'Investors balance', expenseCents: 0 }],
-    ...partners.map((partner) => [partner.id, { id: partner.id, name: `${partner.first_name} ${partner.last_name}`, expenseCents: 0 }]),
+    ...[...partners].sort((a, b) => a.id.localeCompare(b.id)).map((partner) => [partner.id, { id: partner.id, name: `${partner.first_name} ${partner.last_name}`, expenseCents: 0 }]),
   ])
   for (const expense of expenses) {
     const id = expense.funding_partner_id || ''

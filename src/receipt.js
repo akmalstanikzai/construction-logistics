@@ -1,3 +1,5 @@
+import { investmentTotals, investmentLabel } from './lib/investmentBalance'
+
 function download(blob, name) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -22,15 +24,15 @@ function receiptCanvas(investor, investment) {
   ctx.font = 'bold 48px Arial'
   ctx.fillText('ASMA AFGHAN', 90, 105)
   ctx.font = '26px Arial'
-  ctx.fillText(investment.kind === 'withdrawal' ? 'INVESTMENT WITHDRAWAL RECEIPT' : 'INVESTMENT RECEIPT', 90, 155)
+  ctx.fillText(investment.settlement_project_id ? 'PROJECT SETTLEMENT RECEIPT' : investment.kind === 'withdrawal' ? 'INVESTMENT WITHDRAWAL RECEIPT' : 'INVESTMENT RECEIPT', 90, 155)
   ctx.fillStyle = '#173d63'
   ctx.font = 'bold 42px Arial'
-  ctx.fillText(investment.kind === 'withdrawal' ? 'Investment withdrawn' : 'Investment received', 90, 310)
+  ctx.fillText(investmentLabel(investment), 90, 310)
   const rows = [
     ['Receipt ID', investment.id],
     ['Investor', `${investor.first_name} ${investor.last_name}`],
-    [investment.kind === 'withdrawal' ? 'Withdrawal date' : 'Investment date', investment.investment_date],
-    [investment.kind === 'withdrawal' ? 'Amount taken' : 'Amount received', Number(investment.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })],
+    [investment.settlement_project_id ? 'Settlement date' : investment.kind === 'withdrawal' ? 'Withdrawal date' : 'Investment date', investment.investment_date],
+    [investment.settlement_project_id ? (investment.kind === 'withdrawal' ? 'Loss deducted' : 'Profit credited') : investment.kind === 'withdrawal' ? 'Amount taken' : 'Amount received', Number(investment.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })],
   ]
   let y = 410
   for (const [label, value] of rows) {
@@ -165,8 +167,7 @@ function reportPages(investor) {
     y += 20
   }
   const amount = (value) => Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  const added = investor.investments.reduce((sum, item) => sum + (item.kind === 'withdrawal' ? 0 : Number(item.amount)), 0)
-  const withdrawn = investor.investments.reduce((sum, item) => sum + (item.kind === 'withdrawal' ? Number(item.amount) : 0), 0)
+  const totals = investmentTotals(investor.investments)
   nextPage()
   line(`${investor.first_name} ${investor.last_name}`, 'bold 39px Arial', '#173d63')
   y += 15
@@ -174,15 +175,17 @@ function reportPages(investor) {
   wrapped('Inheritor', investor.inheritor_name)
   wrapped('Inheritor contact numbers', investor.contacts.filter((item) => item.contact_type === 'inheritor').map((item) => item.phone_number).join(', '))
   wrapped('NID document', investor.nic_r2_key ? 'Attached separately' : 'Not attached')
-  wrapped('Current investment balance', amount(added - withdrawn))
-  wrapped('Total added', amount(added))
-  wrapped('Total withdrawn', amount(withdrawn))
+  wrapped('Current investment balance', amount(totals.balance))
+  wrapped('Total added', amount(totals.added))
+  wrapped('Total withdrawn', amount(totals.withdrawn))
+  wrapped('Project profit credited', amount(totals.profit))
+  wrapped('Project loss deducted', amount(totals.loss))
   line('Transaction history', 'bold 32px Arial', '#173d63')
   y += 8
   if (!investor.investments.length) line('No transactions recorded.', '25px Arial', '#7890a5')
   for (const item of investor.investments) {
     if (y > 1200) nextPage()
-    line(`${item.kind === 'withdrawal' ? 'Withdrawal' : 'Investment added'}  |  ${item.investment_date}  |  ${amount(item.amount)}`, 'bold 26px Arial')
+    line(`${investmentLabel(item)}  |  ${item.investment_date}  |  ${amount(item.amount)}`, 'bold 26px Arial')
     line(`Receipt ID: ${item.id}`, '20px Arial', '#7890a5')
     wrapped('Note', item.note || '—')
     y += 22

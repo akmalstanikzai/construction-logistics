@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { downloadInvestorReport, downloadReceipt } from '../receipt'
 import DocumentPreview from '../components/DocumentPreview'
+import { investmentTotals, investmentLabel } from '../lib/investmentBalance'
 
 const emptyForm = {
   firstName: '',
@@ -22,13 +23,6 @@ function phoneList(contacts, type) {
 
 function displayPhones(phones) {
   return phones.length ? phones.join(', ') : '—'
-}
-
-function investmentTotals(investments) {
-  return investments.reduce((totals, item) => {
-    totals[item.kind === 'withdrawal' ? 'withdrawn' : 'added'] += Number(item.amount)
-    return totals
-  }, { added: 0, withdrawn: 0 })
 }
 
 function formatAmount(amount) {
@@ -95,7 +89,7 @@ function InvestorsPage() {
     }
     const { data: investments, error: investmentsError } = await supabase
       .from('investments')
-      .select('id, investor_id, amount, investment_date, note, kind, created_at')
+      .select('id, investor_id, amount, investment_date, note, kind, created_at, settlement_project_id')
       .in('investor_id', investorRows.map((investor) => investor.id))
       .order('investment_date', { ascending: false })
       .order('created_at', { ascending: false })
@@ -332,6 +326,7 @@ function InvestorsPage() {
   }
 
   async function deleteInvestor(investor) {
+    if (investor.investments.some((item) => item.settlement_project_id)) { setLoadError('Investors with completed project profit or loss entries cannot be deleted.'); return }
     if (!window.confirm(`Delete ${investor.first_name} ${investor.last_name} and all investment history?`)) return
     setLoadError(''); setNotice('')
     try {
@@ -371,7 +366,7 @@ function InvestorsPage() {
     setInvestmentSaving(true)
     setInvestmentError('')
     const { data, error } = editingInvestmentId
-      ? await supabase.from('investments').update({ amount, investment_date: investmentForm.date, note: investmentForm.note.trim() }).eq('id', editingInvestmentId).select('id, investor_id, amount, investment_date, note, kind, created_at').single()
+      ? await supabase.from('investments').update({ amount, investment_date: investmentForm.date, note: investmentForm.note.trim() }).eq('id', editingInvestmentId).select('id, investor_id, amount, investment_date, note, kind, created_at, settlement_project_id').single()
       : investmentKind === 'withdrawal'
       ? await supabase.rpc('withdraw_investment', { p_investor_id: investmentInvestor.id, p_amount: amount, p_date: investmentForm.date, p_note: investmentForm.note.trim() })
       : await supabase.from('investments').insert({
@@ -379,7 +374,7 @@ function InvestorsPage() {
         amount,
         investment_date: investmentForm.date || null,
         note: investmentForm.note.trim(),
-      }).select('id, investor_id, amount, investment_date, note, kind, created_at').single()
+      }).select('id, investor_id, amount, investment_date, note, kind, created_at, settlement_project_id').single()
     if (error) {
       setInvestmentError(error.message)
       setInvestmentSaving(false)
@@ -429,7 +424,7 @@ function InvestorsPage() {
       {notice && <div className="investors-notice" role="status">{notice}</div>}
       {loadError && <div className="investors-alert" role="alert">{loadError}</div>}
 
-      {!loading && <div className="investor-overview" aria-label="Investment overview"><div><span>Investors</span><strong>{investors.length}</strong></div><div><span>Current investment balance</span><strong>{formatAmount(overall.added - overall.withdrawn)}</strong></div></div>}
+      {!loading && <div className="investor-overview" aria-label="Investment overview"><div><span>Investors</span><strong>{investors.length}</strong></div><div><span>Current investment balance</span><strong>{formatAmount(overall.balance)}</strong></div></div>}
 
       <div className="investor-list-heading"><h2>Investors</h2><span>{visibleInvestors.length} {visibleInvestors.length === 1 ? 'person' : 'people'}</span><label className="investor-search"><span className="sr-only">Search investors</span><input type="search" value={investorQuery} onChange={(event) => setInvestorQuery(event.target.value)} placeholder="Search investors" /></label></div>
       {loading ? <div className="investors-state"><span className="loader" /></div> : investors.length === 0 ? (
@@ -461,16 +456,16 @@ function InvestorsPage() {
                     <input type="file" accept="application/pdf,image/*,.pdf" disabled={uploadingId === investor.id} onChange={(event) => attachNic(investor, event)} />
                   </label>}
                 </div>
-                <div className="investor-summary"><div><span>Current balance</span><strong>{formatAmount(totals.added - totals.withdrawn)}</strong></div><div><span>Added</span><strong>{formatAmount(totals.added)}</strong></div><div><span>Withdrawn</span><strong>{formatAmount(totals.withdrawn)}</strong></div><button type="button" className="investor-expand" aria-expanded={expanded} onClick={() => setExpandedInvestorId(expanded ? null : investor.id)}>{expanded ? 'Hide details' : 'View details'} <span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button></div>
+                <div className="investor-summary"><div><span>Current balance</span><strong>{formatAmount(totals.balance)}</strong></div><div><span>Added</span><strong>{formatAmount(totals.added)}</strong></div><div><span>Withdrawn</span><strong>{formatAmount(totals.withdrawn)}</strong></div><button type="button" className="investor-expand" aria-expanded={expanded} onClick={() => setExpandedInvestorId(expanded ? null : investor.id)}>{expanded ? 'Hide details' : 'View details'} <span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button></div>
                 {expanded && <div className="investor-expanded"><div className="record-actions"><button type="button" onClick={() => editInvestor(investor)}>Edit investor</button><button type="button" className="record-delete" onClick={() => deleteInvestor(investor)}>Delete investor</button>{investor.nic_r2_key && <button type="button" className="record-delete" onClick={async () => { if (!window.confirm("Delete this NID document?")) return; try { await deleteNic(investor); await loadInvestors(); setNotice("NID document deleted.") } catch (error) { setLoadError(error.message) } }}>Delete NID</button>}</div><div className="investor-details">
                   <div><span className="detail-label">Contact numbers</span><p>{displayPhones(investorPhones)}</p></div>
                   <div><span className="detail-label">Investment facilitator</span><p>{investor.investment_facilitator || '—'}</p></div>
                   <div><span className="detail-label">Inheritor</span><p>{investor.inheritor_name}</p></div>
                   <div><span className="detail-label">Inheritor numbers</span><p>{displayPhones(inheritorPhones)}</p></div>
                 </div>
-                <div className="investment-section">
-                  <div className="investment-heading"><div><h3>Investment history</h3><p>{investor.investments.length} {investor.investments.length === 1 ? 'transaction' : 'transactions'}</p></div><div className="investment-buttons"><button className="cancel-button" onClick={() => getReport(investor)}>Download report PDF</button><button className="add-investor-button" onClick={() => { setEditingInvestmentId(null); setInvestmentKind('deposit'); setInvestmentInvestor(investor); setInvestmentError(''); setInvestmentForm({ amount: '', date: '', note: '' }) }}>+ Add investment</button><button className="cancel-button" onClick={() => { setEditingInvestmentId(null); setInvestmentKind('withdrawal'); setInvestmentInvestor(investor); setInvestmentError(''); setInvestmentForm({ amount: '', date: '', note: '' }) }} disabled={totals.added - totals.withdrawn <= 0}>Take investment</button></div></div>
-                  {investor.investments.length === 0 ? <p className="investment-empty">No investments recorded yet.</p> : <div className="investment-list">{investor.investments.map((item) => <div className="investment-row" key={item.id}><div><strong>{item.kind === 'withdrawal' ? 'Taken: ' : 'Added: '}{Number(item.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><span>{item.investment_date}</span>{item.note && <p>{item.note}</p>}</div><div className="receipt-actions"><button onClick={() => getReceipt(investor, item, 'pdf')}>PDF receipt</button><button onClick={() => getReceipt(investor, item, 'jpg')}>JPG receipt</button><button onClick={() => editInvestment(investor, item)}>Edit</button><button className="record-delete" onClick={() => deleteInvestment(investor, item)}>Delete</button></div></div>)}</div>}
+                <div className="investment-section"><p className="profit-help">Project profit credited: {formatAmount(totals.profit)} · Project loss deducted: {formatAmount(totals.loss)}. Completed project entries are permanent.</p>
+                  <div className="investment-heading"><div><h3>Investment history</h3><p>{investor.investments.length} {investor.investments.length === 1 ? 'transaction' : 'transactions'}</p></div><div className="investment-buttons"><button className="cancel-button" onClick={() => getReport(investor)}>Download report PDF</button><button className="add-investor-button" onClick={() => { setEditingInvestmentId(null); setInvestmentKind('deposit'); setInvestmentInvestor(investor); setInvestmentError(''); setInvestmentForm({ amount: '', date: '', note: '' }) }}>+ Add investment</button><button className="cancel-button" onClick={() => { setEditingInvestmentId(null); setInvestmentKind('withdrawal'); setInvestmentInvestor(investor); setInvestmentError(''); setInvestmentForm({ amount: '', date: '', note: '' }) }} disabled={totals.balance <= 0}>Take investment</button></div></div>
+                  {investor.investments.length === 0 ? <p className="investment-empty">No investments recorded yet.</p> : <div className="investment-list">{investor.investments.map((item) => <div className="investment-row" key={item.id}><div><strong>{investmentLabel(item)}: {Number(item.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><span>{item.investment_date}</span>{item.note && <p>{item.note}</p>}</div><div className="receipt-actions"><button onClick={() => getReceipt(investor, item, 'pdf')}>PDF receipt</button><button onClick={() => getReceipt(investor, item, 'jpg')}>JPG receipt</button><button disabled={Boolean(item.settlement_project_id)} onClick={() => editInvestment(investor, item)}>Edit</button><button className="record-delete" disabled={Boolean(item.settlement_project_id)} onClick={() => deleteInvestment(investor, item)}>Delete</button></div></div>)}</div>}
                 </div></div>}
               </article>
             )
