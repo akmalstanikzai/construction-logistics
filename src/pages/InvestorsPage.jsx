@@ -309,7 +309,7 @@ function InvestorsPage() {
 
   function editInvestor(investor) {
     setEditingInvestorId(investor.id)
-    setForm({ ...emptyForm, firstName: investor.first_name, lastName: investor.last_name,
+    setForm({ ...emptyForm, firstName: investor.first_name ?? '', lastName: investor.last_name ?? '',
       contactNumbers: phoneList(investor.contacts, 'investor').length ? phoneList(investor.contacts, 'investor') : [''],
       inheritorName: investor.inheritor_name,
       investmentFacilitator: investor.investment_facilitator || '',
@@ -446,7 +446,7 @@ function InvestorsPage() {
             return (
               <article className="investor-card" key={investor.id}>
                 <div className="investor-card-top">
-                  <div className="investor-avatar" aria-hidden="true">{investor.first_name[0]}{investor.last_name[0]}</div>
+                  <div className="investor-avatar" aria-hidden="true">{`${investor.first_name?.[0] ?? ''}${investor.last_name?.[0] ?? ''}` || '?'}</div>
                   <div className="investor-name"><h2>{investor.first_name} {investor.last_name}</h2><span>Investor</span></div>
                   {investor.nic_r2_key ? <button className="nic-button" onClick={() => previewNic(investor)} disabled={downloadingId === investor.id}>
                     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5v10m0 0 3.5-3.5M10 12.5 6.5 9M3 14v3h14v-3" /></svg>
