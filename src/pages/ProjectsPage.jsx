@@ -27,6 +27,8 @@ function ProjectsPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
+  const [typeFilter, setTypeFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
   const [expandedId, setExpandedId] = useState(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -182,14 +184,26 @@ function ProjectsPage() {
     } catch (downloadError) { setError(downloadError.message) }
   }
 
-  const visible = projects.filter((project) => `${project.name} ${project.code_number} ${project.organization} ${project.location}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  const visible = projects.filter((project) =>
+    (!typeFilter || project.project_base === typeFilter) &&
+    (!statusFilter || project.status === statusFilter) &&
+    `${project.name} ${project.code_number} ${project.organization} ${project.location}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+  )
+  const filtersActive = Boolean(query || typeFilter || statusFilter)
+  function clearFilters() { setQuery(''); setTypeFilter(''); setStatusFilter('') }
 
   return <section className="investors-page projects-page" aria-label="Projects">
     <header className="investors-header"><div><p className="investors-eyebrow">ASMA AFGHAN</p><h1>Projects</h1><p className="investors-subtitle">Project records, status, and documents.</p></div><button className="add-investor-button" onClick={() => { setError(''); setEditingId(null); setForm(emptyProject); setModalOpen(true) }}><span aria-hidden="true">+</span> Add project</button></header>
     {notice && <div className="investors-notice" role="status">{notice}</div>}
     {error && <div className="investors-alert" role="alert">{error}</div>}
     <div className="investor-list-heading"><h2>All projects</h2><span>{visible.length} {visible.length === 1 ? 'project' : 'projects'}</span><label className="investor-search"><span className="sr-only">Search projects</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search projects" /></label></div>
-    {loading ? <div className="investors-state"><span className="loader" /></div> : projects.length === 0 ? <div className="investors-empty"><h2>No projects yet</h2><p>Add your first project to start the register.</p><button className="add-investor-button secondary" onClick={() => setModalOpen(true)}>Add project</button></div> : visible.length === 0 ? <div className="investors-empty investor-search-empty"><h2>No matching projects</h2></div> : <div className="investor-cards">{visible.map((project) => {
+    <div className="project-filters" role="group" aria-label="Filter projects">
+      <label>Project type<select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}><option value="">All types</option><option value="Muzarebah">Muzarebah</option><option value="Musharekah">Musharekah</option><option value="Murabeha">Murabeha</option></select></label>
+      <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All statuses</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      {filtersActive && <button type="button" className="cancel-button" onClick={clearFilters}>Clear filters</button>}
+      {!loading && <p role="status">Showing {visible.length} of {projects.length} projects</p>}
+    </div>
+    {loading ? <div className="investors-state"><span className="loader" /></div> : projects.length === 0 ? <div className="investors-empty"><h2>No projects yet</h2><p>Add your first project to start the register.</p><button className="add-investor-button secondary" onClick={() => setModalOpen(true)}>Add project</button></div> : visible.length === 0 ? <div className="investors-empty investor-search-empty"><h2>No matching projects</h2><p>Try another project type, status, or search term.</p><button type="button" className="cancel-button" onClick={clearFilters}>Clear filters</button></div> : <div className="investor-cards">{visible.map((project) => {
       const expanded = expandedId === project.id
       return <article className="investor-card project-card" key={project.id}>
         <div className="project-card-main"><div className="project-icon" aria-hidden="true">▤</div><div className="project-title"><h2>{project.name}</h2><p>{project.code_number} · {project.organization}</p></div><span className={`project-status status-${project.status}`}>{statusLabels[project.status]}</span></div>
