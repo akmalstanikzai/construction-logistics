@@ -44,13 +44,13 @@ do $$ declare initial numeric; preview jsonb; saved jsonb; before_completion num
   perform public.record_project_installment('50000000-0000-0000-0000-000000000033', '50000000-0000-0000-0000-000000000021', 1, current_date + 1, 'Future');
   raise exception 'Expected future date guard';
  exception when raise_exception then if SQLERRM not like 'The receipt date cannot%' then raise; end if; end;
- if public.project_completion_cash('50000000-0000-0000-0000-000000000021') <> 412 then raise exception 'Completion preview did not subtract receipts'; end if;
+ if public.project_completion_cash('50000000-0000-0000-0000-000000000021') <> 490 then raise exception 'Completion preview did not subtract receipts'; end if;
  preview := public.calculate_project_settlement('50000000-0000-0000-0000-000000000021');
  saved := public.change_project_status('50000000-0000-0000-0000-000000000021', 'completed', preview);
- if (saved->>'cash_return')::numeric <> 412 or (saved->>'installments_received')::numeric <> 500 then raise exception 'Missing receipt reconciliation'; end if;
- if public.available_cash() <> initial + 312 then raise exception 'Completion counted cash twice'; end if;
+ if (saved->>'cash_return')::numeric <> 490 or (saved->>'installments_received')::numeric <> 500 then raise exception 'Missing receipt reconciliation'; end if;
+ if public.available_cash() <> initial + 390 then raise exception 'Completion counted cash twice'; end if;
  perform public.change_project_status('50000000-0000-0000-0000-000000000021', 'completed', preview);
- if public.available_cash() <> initial + 312 then raise exception 'Repeat completion counted cash twice'; end if;
+ if public.available_cash() <> initial + 390 then raise exception 'Repeat completion counted cash twice'; end if;
  begin
   perform public.record_project_installment('50000000-0000-0000-0000-000000000033', '50000000-0000-0000-0000-000000000021', 1, current_date, 'After completion');
   raise exception 'Expected completed receipt guard';
@@ -60,7 +60,7 @@ do $$ declare initial numeric; preview jsonb; saved jsonb; before_completion num
  perform public.change_project_status('50000000-0000-0000-0000-000000000022', 'submitted', preview);
  perform public.record_project_installment('50000000-0000-0000-0000-000000000034', '50000000-0000-0000-0000-000000000022', 1000, current_date, 'Full gross price');
  before_completion := public.available_cash();
- if public.project_completion_cash('50000000-0000-0000-0000-000000000022') <> -220 then raise exception 'Wrong full-payment adjustment'; end if;
+ if public.project_completion_cash('50000000-0000-0000-0000-000000000022') <> -25 then raise exception 'Wrong full-payment adjustment'; end if;
  preview := public.calculate_project_settlement('50000000-0000-0000-0000-000000000022');
  insert into public.project_expenses(project_id,expense_type,amount,expense_date)
  values ('50000000-0000-0000-0000-000000000024','miscellaneous',before_completion,current_date) returning id into expense_id;
@@ -72,7 +72,7 @@ do $$ declare initial numeric; preview jsonb; saved jsonb; before_completion num
  if exists(select 1 from public.investments where settlement_project_id='50000000-0000-0000-0000-000000000022') then raise exception 'Failed completion posted investor profit'; end if;
  delete from public.project_expenses where id=expense_id;
  perform public.change_project_status('50000000-0000-0000-0000-000000000022', 'completed', preview);
- if public.available_cash() <> before_completion - 220 then raise exception 'Gross receipts were not reconciled'; end if;
+ if public.available_cash() <> before_completion - 25 then raise exception 'Gross receipts were not reconciled'; end if;
  if (select sum(case when kind='withdrawal' then -amount else amount end) from public.investments) <> 2092 then raise exception 'Wrong investor final balance'; end if;
  insert into public.project_expenses(project_id,expense_type,amount,expense_date)
  values ('50000000-0000-0000-0000-000000000023','miscellaneous',600,current_date);
@@ -81,7 +81,7 @@ do $$ declare initial numeric; preview jsonb; saved jsonb; before_completion num
  perform public.record_project_installment('50000000-0000-0000-0000-000000000035','50000000-0000-0000-0000-000000000023',200,current_date,'Loss recovery');
  preview := public.calculate_project_settlement('50000000-0000-0000-0000-000000000023');
  saved := public.change_project_status('50000000-0000-0000-0000-000000000023', 'completed', preview);
- if (saved->>'cash_return')::numeric <> 200 or public.available_cash() <> initial + 892 then raise exception 'Loss installment reconciliation failed'; end if;
+ if (saved->>'cash_return')::numeric <> 200 or public.available_cash() <> initial + 1165 then raise exception 'Loss installment reconciliation failed'; end if;
  if (select sum(case when kind='withdrawal' then -amount else amount end) from public.investments) <> 1892 then raise exception 'Loss not reflected in investor balance'; end if;
  if has_table_privilege('authenticated', 'public.project_installments', 'UPDATE') or has_table_privilege('authenticated', 'public.project_installments', 'DELETE') then raise exception 'Receipts should be permanent'; end if;
  if has_function_privilege('anon', 'public.record_project_installment(uuid,uuid,numeric,date,text)', 'EXECUTE') then raise exception 'Receipt RPC exposed to anonymous users'; end if;

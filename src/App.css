@@ -627,3 +627,22 @@ form label { display: block; margin-bottom: 9px; font-size: 12px; color: #334a62
 .installment-history li > div { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .installment-history li span, .installment-history li p { color: #526d82; font-size: 13px; overflow-wrap: anywhere; }
 .project-workflow-actions { flex-wrap: wrap; gap: 10px; }
+
+.remuneration-overview, .facilitator-totals { display: grid; gap: 14px; margin-block: 20px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.remuneration-overview > div, .facilitator-totals > div { padding: 18px; border: 1px solid #dce6ef; border-radius: 10px; background: #f7fbfe; min-width: 0; }
+.remuneration-overview span, .facilitator-totals span { display: block; color: #526d82; font-size: 12px; }
+.remuneration-overview strong, .facilitator-totals strong { display: block; color: #173d63; font-size: 22px; margin-top: 8px; overflow-wrap: anywhere; }
+.facilitator-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.remuneration-projects { margin-block: 24px; }
+.remuneration-projects th small { display: block; font-weight: 400; }
+@media (max-width: 1000px) { .facilitator-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .remuneration-overview { grid-template-columns: minmax(0, 1fr); } .facilitator-totals strong { font-size: 18px; } }
+
+@media (max-width: 680px) { .sidebar-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+.remuneration-distribution { margin-block: 24px; padding-block: 18px; border-block: 1px solid #dce6ef; }
+.remuneration-split-form { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; margin-block: 18px; }
+.remuneration-split-form label { display: grid; grid-template-columns: minmax(0, 150px) auto; align-items: center; gap: 6px; color: #385a76; font-size: 13px; }
+.remuneration-split-form label input { grid-row: 2; width: 100%; padding: 10px; border: 1px solid #cedce7; border-radius: 8px; }
+.remuneration-split-form label span { grid-row: 2; }
+.remuneration-withdrawal-form { padding-inline: 0; }

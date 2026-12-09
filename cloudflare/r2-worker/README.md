@@ -53,3 +53,5 @@ For a hosted frontend, add the same variable to its build environment, then rebu
 Browser requests go to the Worker, which returns CORS headers only for its configured `APP_ORIGINS`. R2 is accessed server-side through the binding, so the bucket does not need browser CORS rules. The Worker accepts only authenticated requests, PDF files with a `%PDF-` signature and files with an image MIME type, and files up to 10 MB. It serves downloads as attachments and disables caching. If a document upload fails after an investor record is saved, use **Attach NID** on that record to retry without creating a duplicate investor.
 
 Project documents use the same private R2 binding through `POST /projects/:projectId/documents` and `GET /projects/:projectId/documents/:documentId`. The Worker verifies the signed-in user and project access through Supabase, then stores each document and its metadata in `project_documents`.
+
+Facilitator NID documents use `/facilitators/:id/nic` with the same authenticated GET, POST, and DELETE flow as Muzaribs. Deploy the updated Worker after applying the facilitator/remuneration migration and before using facilitator NID uploads.
