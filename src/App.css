@@ -659,3 +659,19 @@ form label { display: block; margin-bottom: 9px; font-size: 12px; color: #334a62
 .project-header-actions .add-investor-button { min-height: 40px; padding: 8px 14px; }
 .project-age { background: #edf2f6; color: #526d82; }
 @media (max-width: 600px) { .project-card-main { flex-wrap: wrap; } .project-header-actions { width: 100%; justify-content: flex-end; } }
+
+.profile-photo-control { display: flex; flex-direction: column; align-items: center; gap: 6px; flex-shrink: 0; max-width: 130px; }
+.profile-photo-control .investor-avatar { overflow: hidden; }
+.profile-photo-control img { width: 100%; height: 100%; object-fit: cover; }
+.profile-photo-picker { position: relative; overflow: hidden; cursor: pointer; }
+.profile-photo-picker input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.profile-photo-picker:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.profile-photo-picker, .profile-photo-control button { font-size: 12px; min-height: 24px; color: inherit; }
+.profile-photo-control small { overflow-wrap: anywhere; color: #b42318; }
+
+.profile-photo-control .profile-photo-open { padding: 0; border: 0; cursor: zoom-in; }
+.profile-photo-open:focus-visible { outline: 3px solid #183d63; outline-offset: 3px; }
+.profile-photo-dialog { width: min(1000px, 96vw); max-width: 96vw; max-height: 94dvh; padding: 0; border: 0; border-radius: 13px; background: #eaf0f5; box-shadow: 0 18px 60px rgba(8, 34, 60, .28); }
+.profile-photo-dialog::backdrop { background: rgba(8, 20, 35, .75); }
+.profile-photo-preview .document-preview-header { background: #fff; }
+.profile-photo-preview > img { display: block; width: 100%; height: min(78dvh, 800px); object-fit: contain; }

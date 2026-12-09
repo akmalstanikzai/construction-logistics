@@ -121,10 +121,13 @@ export default {
       try { return await projectDocumentRequest(request, env, origin, projectMatch[1], projectMatch[2]) }
       catch (error) { console.error('Project document request failed', error); return json({ error: 'The document service encountered an error' }, 500, origin) }
     }
-    const match = path.match(/^\/(investors|muzaribs|partners|facilitators)\/([0-9a-f-]+)\/nic$/i)
+    const match = path.match(/^\/(investors|muzaribs|partners|facilitators)\/([0-9a-f-]+)\/(nic|photo)$/i)
     if (!match || !UUID_RE.test(match[2])) return json({ error: 'Not found' }, 404, origin)
     if (!['GET', 'POST', 'DELETE'].includes(request.method)) return json({ error: 'Method not allowed' }, 405, origin)
 
+    const photo = match[3] === 'photo'
+    if (photo && match[1] === 'facilitators') return json({ error: 'Not found' }, 404, origin)
+    const field = photo ? 'photo_r2_key' : 'nic_r2_key'
     try {
       const user = await authenticatedUser(request, env)
       if (!user?.id) return json({ error: 'Sign in required' }, 401, origin)
@@ -132,14 +135,14 @@ export default {
       const investorId = match[2]
       const collection = match[1]
       const authorization = request.headers.get('Authorization')
-      const investorQuery = `${collection}?id=eq.${investorId}&select=id,nic_r2_key&limit=1`
+      const investorQuery = `${collection}?id=eq.${investorId}&select=id,${field}&limit=1`
       const investorResponse = await supabaseRequest(investorQuery, env, authorization)
       if (!investorResponse.ok) return json({ error: 'Could not verify investor access' }, 502, origin)
       const [investor] = await investorResponse.json()
       if (!investor) return json({ error: 'Investor not found' }, 404, origin)
 
       if (request.method === 'POST') {
-        if (investor.nic_r2_key) return json({ error: 'This investor already has a NID document' }, 409, origin)
+        if (!photo && investor[field]) return json({ error: 'This investor already has a NID document' }, 409, origin)
         const declaredLength = Number(request.headers.get('Content-Length') || 0)
         if (declaredLength > MAX_DOCUMENT_SIZE + 32 * 1024) return json({ error: 'File must be 10 MB or smaller' }, 413, origin)
         const form = await request.formData()
@@ -148,46 +151,51 @@ export default {
         if (file.size > MAX_DOCUMENT_SIZE) return json({ error: 'File must be 10 MB or smaller' }, 413, origin)
         const contentType = file.type.toLowerCase()
         if (contentType !== 'application/pdf' && !/^image\/[a-z0-9.+-]+$/.test(contentType)) return json({ error: 'Only PDF and image files are supported' }, 415, origin)
+        if (photo && !['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) return json({ error: 'Choose a JPEG, PNG, or WebP photo' }, 415, origin)
+        if (photo && file.size > 5 * 1024 * 1024) return json({ error: 'Photo must be 5 MB or smaller' }, 413, origin)
+        const signature = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+        if (photo && !(contentType === 'image/jpeg' && signature[0] === 255 && signature[1] === 216 && signature[2] === 255 || contentType === 'image/png' && [137,80,78,71,13,10,26,10].every((v,i) => signature[i] === v) || contentType === 'image/webp' && new TextDecoder().decode(signature.slice(0,4)) === 'RIFF' && new TextDecoder().decode(signature.slice(8,12)) === 'WEBP')) return json({ error: 'Invalid photo file' }, 415, origin)
         const bytes = new Uint8Array(await file.slice(0, 5).arrayBuffer())
         if (contentType === 'application/pdf' && new TextDecoder().decode(bytes) !== '%PDF-') return json({ error: 'The selected file is not a valid PDF' }, 415, origin)
 
-        const key = `${collection}/${investorId}/${crypto.randomUUID()}`
+        const key = `${collection}/${investorId}/${photo ? "photos/" : ""}${crypto.randomUUID()}`
         const storedObject = await env.NIC_DOCUMENTS.put(key, file, {
           httpMetadata: { contentType },
           customMetadata: { investorId, uploadedBy: user.id },
         })
         if (!storedObject) return json({ error: 'R2 did not save the document' }, 502, origin)
-        const updateQuery = `${collection}?id=eq.${investorId}&nic_r2_key=is.null&select=id,nic_r2_key`
+        const updateQuery = `${collection}?id=eq.${investorId}&${field}=${investor[field] ? `eq.${encodeURIComponent(investor[field])}` : "is.null"}&select=id,${field}`
         const updateResponse = await supabaseRequest(updateQuery, env, authorization, {
           method: 'PATCH',
           headers: { Prefer: 'return=representation' },
-          body: JSON.stringify({ nic_r2_key: key }),
+          body: JSON.stringify({ [field]: key }),
         })
         const updatedRows = updateResponse.ok ? await updateResponse.json() : []
-        if (!updateResponse.ok || updatedRows.length !== 1 || updatedRows[0].nic_r2_key !== key) {
+        if (!updateResponse.ok || updatedRows.length !== 1 || updatedRows[0][field] !== key) {
           await env.NIC_DOCUMENTS.delete(key)
           return json({ error: 'The document could not be linked to this investor' }, 409, origin)
         }
+        if (photo && investor[field]) await env.NIC_DOCUMENTS.delete(investor[field])
         return json({ key }, 201, origin)
       }
 
-      if (!investor.nic_r2_key) return json({ error: 'No NID document is attached' }, 404, origin)
+      if (!investor[field]) return json({ error: photo ? 'No profile photo is attached' : 'No NID document is attached' }, 404, origin)
       if (request.method === 'DELETE') {
-        const update = await supabaseRequest(`${collection}?id=eq.${investorId}&nic_r2_key=eq.${encodeURIComponent(investor.nic_r2_key)}&select=id`, env, authorization, {
-          method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ nic_r2_key: null }),
+        const update = await supabaseRequest(`${collection}?id=eq.${investorId}&${field}=eq.${encodeURIComponent(investor[field])}&select=id`, env, authorization, {
+          method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ [field]: null }),
         })
-        if (!update.ok || !(await update.json()).length) return json({ error: 'Could not unlink NID document' }, 502, origin)
-        await env.NIC_DOCUMENTS.delete(investor.nic_r2_key)
+        if (!update.ok || !(await update.json()).length) return json({ error: photo ? 'Could not remove profile photo' : 'Could not unlink NID document' }, 502, origin)
+        await env.NIC_DOCUMENTS.delete(investor[field])
         return json({ deleted: true }, 200, origin)
       }
-      const object = await env.NIC_DOCUMENTS.get(investor.nic_r2_key)
-      if (!object) return json({ error: 'NID document was not found in R2' }, 404, origin)
+      const object = await env.NIC_DOCUMENTS.get(investor[field])
+      if (!object) return json({ error: photo ? 'Profile photo was not found in R2' : 'NID document was not found in R2' }, 404, origin)
       const contentType = object.httpMetadata?.contentType || 'application/pdf'
       const extension = contentType === 'application/pdf' ? 'pdf' : contentType.split('/')[1]?.replace(/[^a-z0-9]+/gi, '') || 'image'
       return new Response(object.body, {
         headers: corsHeaders(origin, {
           'Content-Type': contentType,
-          'Content-Disposition': `attachment; filename="investor-nid.${extension}"`,
+          'Content-Disposition': `${photo ? 'inline' : 'attachment'}; filename="${photo ? 'profile' : 'investor-nid'}.${extension}"`,
           'Cache-Control': 'private, no-store',
           'X-Content-Type-Options': 'nosniff',
         }),

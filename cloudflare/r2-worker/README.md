@@ -1,4 +1,4 @@
-# Private investor NID documents on Cloudflare R2
+# Private documents and profile photos on Cloudflare R2
 
 The browser never receives R2 credentials. This Worker checks the caller's Supabase Auth token, checks investor access through Supabase RLS, and reads/writes NID PDF or images and images through a private R2 bucket binding.
 
@@ -55,3 +55,30 @@ Browser requests go to the Worker, which returns CORS headers only for its confi
 Project documents use the same private R2 binding through `POST /projects/:projectId/documents` and `GET /projects/:projectId/documents/:documentId`. The Worker verifies the signed-in user and project access through Supabase, then stores each document and its metadata in `project_documents`.
 
 Facilitator NID documents use `/facilitators/:id/nic` with the same authenticated GET, POST, and DELETE flow as Muzaribs. Deploy the updated Worker after applying the facilitator/remuneration migration and before using facilitator NID uploads.
+
+
+## Profile photos: deploy this update
+
+Profile pictures are separate from NID documents. Investors, Muzaribs, and Partners have **Add photo**, **Change photo**, and **Remove photo** controls on their cards. Save a new person first, then add their photo. JPEG, PNG, and WebP files up to 5 MB are accepted. Images remain in the existing private bucket and require a signed-in session to view.
+
+1. Apply `supabase/migrations/20261209150434_profile_photos.sql` in the Supabase SQL Editor (or through your normal migration workflow). This adds `photo_r2_key` to the three existing tables and grants column updates under their existing RLS policies. Apply any earlier outstanding migrations first.
+2. From the repository root, sign in to Cloudflare and deploy:
+
+   ```sh
+   npx wrangler login
+   npx wrangler deploy --config cloudflare/r2-worker/wrangler.toml
+   ```
+
+3. For a fresh Worker only, configure these secrets using the terminal prompts:
+
+   ```sh
+   npx wrangler secret put SUPABASE_URL --config cloudflare/r2-worker/wrangler.toml
+   npx wrangler secret put SUPABASE_PUBLISHABLE_KEY --config cloudflare/r2-worker/wrangler.toml
+   ```
+
+   Use the same Supabase project URL and publishable key as the frontend. No service-role key or R2 API token is needed by the application. For an existing Worker, keep its configured secrets.
+4. Confirm `APP_ORIGINS` in `wrangler.toml` contains the exact frontend origin. The current config includes `https://construction-logistics.vercel.app`. Redeploy the Worker if you change it. Ensure the private bucket `asma-afghan-investor-nics` exists and matches the `NIC_DOCUMENTS` binding.
+5. Set `VITE_R2_WORKER_URL` to the Worker URL printed by Wrangler in your frontend hosting environment. Rebuild and redeploy the frontend. Restart Vite if testing locally.
+6. Sign in, open each register, upload a photo, reload the page, replace it, and remove it. Existing NID uploads should continue to work separately.
+
+The authenticated routes are `GET`, `POST` (multipart `file`), and `DELETE /{investors|muzaribs|partners}/:id/photo`. Uploads use conditional metadata updates so competing replacements do not overwrite each other silently; a failed metadata write cleans up the new object.

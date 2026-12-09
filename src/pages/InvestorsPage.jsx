@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { downloadInvestorReport, downloadReceipt } from '../receipt'
+import ProfilePhoto from '../components/ProfilePhoto'
+import { photoRequest } from '../lib/profilePhoto'
 import DocumentPreview from '../components/DocumentPreview'
 import { investmentTotals, investmentLabel } from '../lib/investmentBalance'
 
@@ -66,7 +68,7 @@ function InvestorsPage({ cash }) {
     window.dispatchEvent(new Event('cash-changed'))
     const { data: investorRows, error: investorError } = await supabase
       .from('investors')
-      .select('id, first_name, last_name, inheritor_name, investment_facilitator, facilitator_id, nic_r2_key, created_at')
+      .select('id, first_name, last_name, inheritor_name, investment_facilitator, facilitator_id, nic_r2_key, photo_r2_key, created_at')
       .order('last_name', { ascending: true })
       .order('first_name', { ascending: true })
     if (investorError) {
@@ -338,6 +340,7 @@ function InvestorsPage({ cash }) {
     if (!window.confirm(`Delete ${investor.first_name} ${investor.last_name} and all investment history?`)) return
     setLoadError(''); setNotice('')
     try {
+      if (investor.photo_r2_key) await photoRequest('investors', investor.id, 'DELETE')
       if (investor.nic_r2_key) await deleteNic(investor)
       const { error } = await supabase.from('investors').delete().eq('id', investor.id)
       if (error) throw error
@@ -461,7 +464,7 @@ function InvestorsPage({ cash }) {
             return (
               <article className="investor-card" key={investor.id}>
                 <div className="investor-card-top">
-                  <div className="investor-avatar" aria-hidden="true">{`${investor.first_name?.[0] ?? ''}${investor.last_name?.[0] ?? ''}` || '?'}</div>
+                  <ProfilePhoto kind="investors" person={investor} onChanged={loadInvestors} />
                   <div className="investor-name"><h2>{investor.first_name} {investor.last_name}</h2><span>Investor</span></div>
                   {investor.nic_r2_key ? <button className="nic-button" onClick={() => previewNic(investor)} disabled={downloadingId === investor.id}>
                     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5v10m0 0 3.5-3.5M10 12.5 6.5 9M3 14v3h14v-3" /></svg>
