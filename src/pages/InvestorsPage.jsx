@@ -1,3 +1,4 @@
+import CardActions, { CardActionGroup } from '../components/CardActions'
 import { useConfirmation } from '../lib/confirmation'
 import { useFeedbackState } from '../lib/feedback'
 import { useCallback, useEffect, useState } from 'react'
@@ -465,20 +466,21 @@ function InvestorsPage({ cash }) {
             const totals = investmentTotals(investor.investments)
             const expanded = expandedInvestorId === investor.id
             return (
-              <article className="investor-card" key={investor.id}>
+              <ProfilePhoto key={investor.id} kind="investors" person={investor} onChanged={loadInvestors}>{({ portrait, controls }) => <article className="investor-card">
                 <div className="investor-card-top">
-                  <ProfilePhoto kind="investors" person={investor} onChanged={loadInvestors} />
+                  {portrait}
                   <div className="investor-name"><h2>{investor.first_name} {investor.last_name}</h2><span>Investor</span></div>
-                  {investor.nic_r2_key ? <button className="nic-button" onClick={() => previewNic(investor)} disabled={downloadingId === investor.id}>
+
+                </div>
+                <div className="investor-summary"><div><span>Current balance</span><strong>{formatAmount(totals.balance)}</strong></div><div><span>Added</span><strong>{formatAmount(totals.added)}</strong></div><div><span>Withdrawn</span><strong>{formatAmount(totals.withdrawn)}</strong></div></div>
+                <CardActions><CardActionGroup label="Record"><button type="button" className="investor-expand" aria-expanded={expanded} onClick={() => setExpandedInvestorId(expanded ? null : investor.id)}>{expanded ? 'Hide details' : 'View details'} <span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button><button type="button" onClick={() => editInvestor(investor)}>Edit investor</button><button type="button" className="record-delete" onClick={() => deleteInvestor(investor)}>Delete investor</button></CardActionGroup><CardActionGroup label="NID document">{investor.nic_r2_key ? <button className="nic-button" onClick={() => previewNic(investor)} disabled={downloadingId === investor.id}>
                     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5v10m0 0 3.5-3.5M10 12.5 6.5 9M3 14v3h14v-3" /></svg>
                     {downloadingId === investor.id ? 'Loading…' : 'View NID'}
                   </button> : <label className="nic-button nic-upload-button">
                     {uploadingId === investor.id ? 'Uploading…' : 'Attach NID'}
-                    <input type="file" accept="application/pdf,image/*,.pdf" disabled={uploadingId === investor.id} onChange={(event) => attachNic(investor, event)} />
-                  </label>}
-                </div>
-                <div className="investor-summary"><div><span>Current balance</span><strong>{formatAmount(totals.balance)}</strong></div><div><span>Added</span><strong>{formatAmount(totals.added)}</strong></div><div><span>Withdrawn</span><strong>{formatAmount(totals.withdrawn)}</strong></div><button type="button" className="investor-expand" aria-expanded={expanded} onClick={() => setExpandedInvestorId(expanded ? null : investor.id)}>{expanded ? 'Hide details' : 'View details'} <span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button></div>
-                {expanded && <div className="investor-expanded"><div className="record-actions"><button type="button" onClick={() => editInvestor(investor)}>Edit investor</button><button type="button" className="record-delete" onClick={() => deleteInvestor(investor)}>Delete investor</button>{investor.nic_r2_key && <button type="button" className="record-delete" onClick={async () => { if (!await confirm("Delete this NID document?")) return; try { await deleteNic(investor); await loadInvestors(); setNotice("NID document deleted.") } catch (error) { setLoadError(error.message) } }}>Delete NID</button>}</div><div className="investor-details">
+                    <input aria-label={`Attach NID for ${investor.first_name} ${investor.last_name}`} type="file" accept="application/pdf,image/*,.pdf" disabled={uploadingId === investor.id} onChange={(event) => attachNic(investor, event)} />
+                  </label>}{investor.nic_r2_key && <button type="button" className="record-delete" onClick={async () => { if (!await confirm("Delete this NID document?")) return; try { await deleteNic(investor); await loadInvestors(); setNotice("NID document deleted.") } catch (error) { setLoadError(error.message) } }}>Delete NID</button>}</CardActionGroup><CardActionGroup label="Profile photo">{controls}</CardActionGroup></CardActions>
+                {expanded && <div className="investor-expanded"><div className="investor-details">
                   <div><span className="detail-label">Contact numbers</span><p>{displayPhones(investorPhones)}</p></div>
                   <div><span className="detail-label">Investment facilitator</span><p>{investor.facilitator_id ? facilitators.filter((person) => person.id === investor.facilitator_id).map((person) => `${person.first_name} ${person.last_name}`).join('') || investor.investment_facilitator : investor.investment_facilitator || '—'}</p></div>
                   <div><span className="detail-label">Inheritor</span><p>{investor.inheritor_name}</p></div>
@@ -488,7 +490,7 @@ function InvestorsPage({ cash }) {
                   <div className="investment-heading"><div><h3>Investment history</h3><p>{investor.investments.length} {investor.investments.length === 1 ? 'transaction' : 'transactions'}</p></div><div className="investment-buttons"><button className="cancel-button" onClick={() => getReport(investor)}>Download report PDF</button><button className="add-investor-button" onClick={() => { setEditingInvestmentId(null); setInvestmentKind('deposit'); setInvestmentInvestor(investor); setInvestmentError(''); setInvestmentForm({ amount: '', date: '', note: '' }) }}>+ Add investment</button><button className="cancel-button" onClick={() => { setEditingInvestmentId(null); setInvestmentKind('withdrawal'); setInvestmentInvestor(investor); setInvestmentError(''); setInvestmentForm({ amount: '', date: '', note: '' }) }} disabled={totals.balance <= 0}>Take investment</button></div></div>
                   {investor.investments.length === 0 ? <p className="investment-empty">No investments recorded yet.</p> : <div className="investment-list">{investor.investments.map((item) => <div className="investment-row" key={item.id}><div><strong>{investmentLabel(item)}: {Number(item.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><span>{item.investment_date}</span>{item.note && <p>{item.note}</p>}</div><div className="receipt-actions"><button onClick={() => getReceipt(investor, item, 'pdf')}>PDF receipt</button><button onClick={() => getReceipt(investor, item, 'jpg')}>JPG receipt</button><button disabled={Boolean(item.settlement_project_id)} onClick={() => editInvestment(investor, item)}>Edit</button><button className="record-delete" disabled={Boolean(item.settlement_project_id)} onClick={() => deleteInvestment(investor, item)}>Delete</button></div></div>)}</div>}
                 </div></div>}
-              </article>
+              </article>}</ProfilePhoto>
             )
           })}
         </div>
