@@ -619,3 +619,11 @@ form label { display: block; margin-bottom: 9px; font-size: 12px; color: #334a62
   .investor-overview.investor-cash-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .investor-cash-overview > div:first-child { grid-column: 1 / -1; }
 }
+
+.project-installments { padding-block: 18px; border-bottom: 1px solid #dce6ef; margin-bottom: 18px; }
+.project-installments .investor-form { padding: 12px 0; }
+.installment-history { list-style: none; padding: 0; margin: 16px 0; }
+.installment-history li { padding: 12px 0; border-bottom: 1px solid #edf1f5; }
+.installment-history li > div { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.installment-history li span, .installment-history li p { color: #526d82; font-size: 13px; overflow-wrap: anywhere; }
+.project-workflow-actions { flex-wrap: wrap; gap: 10px; }
