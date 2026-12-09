@@ -16,6 +16,7 @@ export function SettlementTable({ data }) {
 export default function ProjectSettlement({ project, target, onClose, onSaved }) {
   const dialog = useRef(null)
   const [data, setData] = useState(null)
+  const [cashReturn, setCashReturn] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -23,8 +24,13 @@ export default function ProjectSettlement({ project, target, onClose, onSaved })
   const completing = target === 'completed'
   const load = useCallback(async () => {
     setLoading(true); setError('')
-    const { data: preview, error: loadError } = await supabase.rpc('calculate_project_settlement', { p_project_id: project.id })
-    if (loadError) { setData(null); setError(loadError.message) } else setData(preview)
+    const [settlement, cash] = await Promise.all([
+      supabase.rpc('calculate_project_settlement', { p_project_id: project.id }),
+      supabase.rpc('project_completion_cash', { p_project_id: project.id }),
+    ])
+    const loadError = settlement.error || cash.error
+    if (loadError) { setData(null); setCashReturn(null); setError(loadError.message) }
+    else { setData(settlement.data); setCashReturn(Number(cash.data)) }
     setLoading(false)
   }, [project.id])
   useEffect(() => {
@@ -37,7 +43,7 @@ export default function ProjectSettlement({ project, target, onClose, onSaved })
     setSaving(true); setError('')
     const { data: saved, error: saveError } = await supabase.rpc('change_project_status', { p_project_id: project.id, p_status: target, p_expected: data })
     if (saveError) setError(saveError.message)
-    else { setData(saved); setDone(true); await onSaved() }
+    else { setData(saved); if (saved.cash_return !== undefined) setCashReturn(Number(saved.cash_return)); setDone(true); window.dispatchEvent(new Event('cash-changed')); await onSaved() }
     setSaving(false)
   }
 
@@ -46,7 +52,8 @@ export default function ProjectSettlement({ project, target, onClose, onSaved })
     <div className="settlement-body">
       {error && <div className="investors-alert" role="alert">{error}</div>}
       {loading ? <p role="status">Calculating investor amounts…</p> : data && <>
-        <p className="profit-help" role={done ? 'status' : undefined}>{done ? (completing ? 'Investor balances have been updated. These project entries are recorded once and cannot be edited or deleted.' : 'Investor shares are frozen. Balances will change when you complete the project.') : completing ? 'Completing adds each investor’s profit to their balance or deducts their loss. The project’s financial records will then be locked.' : 'Submitting freezes these investor percentages. It does not change investor balances. Profit and loss amounts can change with project expenses and settings until completion.'}</p>
+        <p className="profit-help" role={done ? 'status' : undefined}>{done ? (completing ? 'Investor balances and available cash have been updated. These project entries are recorded once and cannot be edited or deleted.' : 'Investor shares are frozen. Balances will change when you complete the project.') : completing ? 'Completing adds each investor’s profit to their balance or deducts their loss. Available cash receives the project’s non-tax expenses plus investor profit or minus investor loss. Principal is already included in investor balances. The project’s financial records will then be locked.' : 'Submitting freezes these investor percentages. It does not change investor balances. Profit and loss amounts can change with project expenses and settings until completion.'}</p>
+        {completing && cashReturn !== null && <p className="profit-help"><strong>{done ? 'Cash returned' : 'Cash to return on completion'}: {money(cashReturn)}</strong></p>}
         <SettlementTable data={data} />
       </>}
     </div>

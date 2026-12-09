@@ -24,7 +24,7 @@ async function accessToken() {
   return session.access_token
 }
 
-function ExpensesPage() {
+function ExpensesPage({ cash }) {
   const [partners, setPartners] = useState([])
   const [projects, setProjects] = useState([])
   const [settings, setSettings] = useState([])
@@ -45,6 +45,7 @@ function ExpensesPage() {
   const closePreview = useCallback(() => setPreview(null), [])
 
   const load = useCallback(async () => {
+    window.dispatchEvent(new Event('cash-changed'))
     const [projectResult, settingResult, expenseResult, documentResult, financialResult, partnerResult] = await Promise.all([
       supabase.from('projects').select('id, name, code_number, total_price, project_base, project_partners(partner_id)').order('name'),
       supabase.from('project_expense_types').select('project_id, expense_type, enabled'),
@@ -131,6 +132,13 @@ function ExpensesPage() {
       project_id: projectId, expense_type: activeType, expense_date: form.expense_date || null,
       funding_partner_id: projects.find((item) => item.id === projectId)?.project_base === 'Musharekah' ? form.funding_partner_id || null : null,
       amount: form.amount === '' ? null : Number(form.amount), note: form.note.trim(),
+    }
+    const previousAmount = Number(expenses.find((item) => item.id === editingExpenseId)?.amount || 0)
+    const additionalCash = Number(payload.amount || 0) - previousAmount
+    if (activeType !== 'tax' && additionalCash > 0 && (cash === null || additionalCash > cash)) {
+      setError('This expense exceeds the existing cash. Refresh the page or add funds.')
+      setBusy(false)
+      return
     }
     const { data, error: saveError } = await (editingExpenseId ? supabase.from('project_expenses').update({ expense_date: payload.expense_date, amount: payload.amount, note: payload.note, funding_partner_id: payload.funding_partner_id }).eq('id', editingExpenseId) : supabase.from('project_expenses').insert(payload)).select('id').single()
     if (saveError) { setError(saveError.message); setBusy(false); return }
@@ -237,7 +245,7 @@ function ExpensesPage() {
       </div></div>
     </>}
     <DocumentPreview preview={preview} onClose={closePreview} />
-    {activeType && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setActiveType('') }}><section className="investor-modal" role="dialog" aria-modal="true" aria-labelledby="expense-modal-title"><header className="modal-header"><div><p className="investors-eyebrow">{project?.name}</p><h2 id="expense-modal-title">{editingExpenseId ? 'Edit' : 'Add'} {labels[activeType]} expense</h2></div><button className="modal-close" disabled={busy} onClick={() => setActiveType('')} aria-label="Close">×</button></header><form className="investor-form" onSubmit={saveExpense}><div className="form-two-col"><label>Date<input type="date" value={form.expense_date} onChange={(event) => setForm({ ...form, expense_date: event.target.value })} /></label><label>Amount<input type="number" min="0.01" step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></label></div>{isMusharekah && <label className="full-label">Paid from<select value={form.funding_partner_id} onChange={(event) => setForm({ ...form, funding_partner_id: event.target.value })}><option value="">Investors balance</option>{projectPartners.map((person) => <option key={person.id} value={person.id}>{person.first_name} {person.last_name}</option>)}</select></label>}<label className="full-label investment-note-label">Note<textarea rows="3" value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} /></label><label className="expense-upload">Document attachment (optional)<input type="file" accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => setForm({ ...form, file: event.target.files?.[0] || null })} /><small>Up to 10 MB</small></label><footer className="modal-actions"><button type="button" className="cancel-button" disabled={busy} onClick={() => setActiveType('')}>Cancel</button><button type="submit" className="add-investor-button" disabled={busy}>{busy ? 'Saving…' : editingExpenseId ? 'Save changes' : 'Save expense'}</button></footer></form></section></div>}
+    {activeType && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setActiveType('') }}><section className="investor-modal" role="dialog" aria-modal="true" aria-labelledby="expense-modal-title"><header className="modal-header"><div><p className="investors-eyebrow">{project?.name}</p><h2 id="expense-modal-title">{editingExpenseId ? 'Edit' : 'Add'} {labels[activeType]} expense</h2></div><button className="modal-close" disabled={busy} onClick={() => setActiveType('')} aria-label="Close">×</button></header><form className="investor-form" onSubmit={saveExpense}><p>Existing cash: <strong>{cash === null ? 'Unavailable' : money(cash)}</strong>. Tax does not deduct from cash.</p>{error && <p className="error-message form-error" role="alert">{error}</p>}<div className="form-two-col"><label>Date<input type="date" value={form.expense_date} onChange={(event) => setForm({ ...form, expense_date: event.target.value })} /></label><label>Amount<input type="number" min="0.01" step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></label></div>{isMusharekah && <label className="full-label">Paid from<select value={form.funding_partner_id} onChange={(event) => setForm({ ...form, funding_partner_id: event.target.value })}><option value="">Investors balance</option>{projectPartners.map((person) => <option key={person.id} value={person.id}>{person.first_name} {person.last_name}</option>)}</select></label>}<label className="full-label investment-note-label">Note<textarea rows="3" value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} /></label><label className="expense-upload">Document attachment (optional)<input type="file" accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => setForm({ ...form, file: event.target.files?.[0] || null })} /><small>Up to 10 MB</small></label><footer className="modal-actions"><button type="button" className="cancel-button" disabled={busy} onClick={() => setActiveType('')}>Cancel</button><button type="submit" className="add-investor-button" disabled={busy}>{busy ? 'Saving…' : editingExpenseId ? 'Save changes' : 'Save expense'}</button></footer></form></section></div>}
   </section>
 }
 

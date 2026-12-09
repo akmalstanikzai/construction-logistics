@@ -120,8 +120,9 @@ do $$ declare preview jsonb; begin
 end $$;
 -- Browsers round recurring percentages. The opaque server token must survive
 -- that round trip, while cent rounding still posts the complete 0.01 pool.
-update public.investments set amount=202.2 where investor_id='10000000-0000-0000-0000-000000000012' and settlement_project_id is null and kind='deposit';
+-- Add the fixture cash before reducing another deposit so cash stays funded.
 update public.investments set amount=646.6 where investor_id='10000000-0000-0000-0000-000000000013' and settlement_project_id is null and kind='deposit';
+update public.investments set amount=202.2 where investor_id='10000000-0000-0000-0000-000000000012' and settlement_project_id is null and kind='deposit';
 do $$ declare pid uuid; preview jsonb; saved jsonb; begin
  insert into public.projects(name,code_number,total_price,project_base,start_date)
    values ('Thirds','SETTLE-THIRDS',0.01,'Murabeha',current_date) returning id into pid;

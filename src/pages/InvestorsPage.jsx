@@ -34,7 +34,7 @@ function validDocument(file) {
   return file.type === 'application/pdf' || file.type.startsWith('image/')
 }
 
-function InvestorsPage() {
+function InvestorsPage({ cash }) {
   const [investors, setInvestors] = useState([])
   const [expandedInvestorId, setExpandedInvestorId] = useState(null)
   const [investorQuery, setInvestorQuery] = useState('')
@@ -61,6 +61,7 @@ function InvestorsPage() {
   const visibleInvestors = investors.filter((investor) => `${investor.first_name} ${investor.last_name}`.toLocaleLowerCase().includes(investorQuery.trim().toLocaleLowerCase()))
 
   const loadInvestors = useCallback(async () => {
+    window.dispatchEvent(new Event('cash-changed'))
     const { data: investorRows, error: investorError } = await supabase
       .from('investors')
       .select('id, first_name, last_name, inheritor_name, investment_facilitator, nic_r2_key, created_at')
@@ -363,6 +364,13 @@ function InvestorsPage() {
       const balanceAfter = investmentInvestor.investments.reduce((sum, entry) => sum + (entry.kind === 'withdrawal' ? -1 : 1) * (entry.id === editingInvestmentId ? amount : Number(entry.amount)), 0)
       if (balanceAfter < 0) { setInvestmentError('This change would make the investment balance negative.'); return }
     }
+    const previous = investmentInvestor.investments.find((item) => item.id === editingInvestmentId)
+    const previousCash = previous && !previous.settlement_project_id ? (previous.kind === 'withdrawal' ? -1 : 1) * Number(previous.amount) : 0
+    const cashChange = (investmentKind === 'withdrawal' ? -1 : 1) * Number(amount || 0) - previousCash
+    if (cashChange < 0 && (cash === null || cash + cashChange < 0)) {
+      setInvestmentError('This transaction exceeds the existing cash. Refresh the page or add funds.')
+      return
+    }
     setInvestmentSaving(true)
     setInvestmentError('')
     const { data, error } = editingInvestmentId
@@ -424,7 +432,7 @@ function InvestorsPage() {
       {notice && <div className="investors-notice" role="status">{notice}</div>}
       {loadError && <div className="investors-alert" role="alert">{loadError}</div>}
 
-      {!loading && <div className="investor-overview" aria-label="Investment overview"><div><span>Investors</span><strong>{investors.length}</strong></div><div><span>Current investment balance</span><strong>{formatAmount(overall.balance)}</strong></div></div>}
+      {!loading && <div className="investor-overview investor-cash-overview" aria-label="Investment overview"><div><span>Investors</span><strong>{investors.length}</strong></div><div><span>Current investment balance</span><strong>{formatAmount(overall.balance)}</strong></div><div><span>Existing cash</span><strong>{cash === null ? 'Unavailable' : formatAmount(cash)}</strong></div></div>}
 
       <div className="investor-list-heading"><h2>Investors</h2><span>{visibleInvestors.length} {visibleInvestors.length === 1 ? 'person' : 'people'}</span><label className="investor-search"><span className="sr-only">Search investors</span><input type="search" value={investorQuery} onChange={(event) => setInvestorQuery(event.target.value)} placeholder="Search investors" /></label></div>
       {loading ? <div className="investors-state"><span className="loader" /></div> : investors.length === 0 ? (
@@ -474,7 +482,7 @@ function InvestorsPage() {
       )}
 
       <DocumentPreview preview={preview} onClose={closePreview} />
-      {investmentInvestor && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !investmentSaving) setInvestmentInvestor(null) }}><section className="investor-modal" role="dialog" aria-modal="true" aria-labelledby="investment-modal-title"><header className="modal-header"><div><p className="investors-eyebrow">INVESTMENT</p><h2 id="investment-modal-title">{editingInvestmentId ? 'Edit investment for' : investmentKind === 'withdrawal' ? 'Take investment from' : 'Add investment for'} {investmentInvestor.first_name} {investmentInvestor.last_name}</h2></div><button className="modal-close" onClick={() => setInvestmentInvestor(null)} disabled={investmentSaving} aria-label="Close">×</button></header><form className="investor-form" onSubmit={saveInvestment}><div className="form-two-col"><label>{investmentKind === 'withdrawal' ? 'Amount to take' : 'Amount of investment'}<input type="number" min="0.01" step="0.01" value={investmentForm.amount} onChange={(event) => setInvestmentForm((current) => ({ ...current, amount: event.target.value }))} autoFocus /></label><label>{investmentKind === 'withdrawal' ? 'Date taken' : 'Date of investment'}<input type="date" value={investmentForm.date} onChange={(event) => setInvestmentForm((current) => ({ ...current, date: event.target.value }))} /></label></div><label className="full-label investment-note-label">Note<textarea value={investmentForm.note} onChange={(event) => setInvestmentForm((current) => ({ ...current, note: event.target.value }))} rows="4" /></label>{investmentError && <p className="error-message form-error" role="alert">{investmentError}</p>}<footer className="modal-actions"><button type="button" className="cancel-button" onClick={() => setInvestmentInvestor(null)} disabled={investmentSaving}>Cancel</button><button type="submit" className="add-investor-button" disabled={investmentSaving}>{investmentSaving ? 'Saving…' : editingInvestmentId ? 'Save changes' : 'Save and download PDF receipt'}</button></footer></form></section></div>}
+      {investmentInvestor && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !investmentSaving) setInvestmentInvestor(null) }}><section className="investor-modal" role="dialog" aria-modal="true" aria-labelledby="investment-modal-title"><header className="modal-header"><div><p className="investors-eyebrow">INVESTMENT</p><h2 id="investment-modal-title">{editingInvestmentId ? 'Edit investment for' : investmentKind === 'withdrawal' ? 'Take investment from' : 'Add investment for'} {investmentInvestor.first_name} {investmentInvestor.last_name}</h2></div><button className="modal-close" onClick={() => setInvestmentInvestor(null)} disabled={investmentSaving} aria-label="Close">×</button></header><form className="investor-form" onSubmit={saveInvestment}><p>Existing cash: <strong>{cash === null ? 'Unavailable' : formatAmount(cash)}</strong>. Withdrawals cannot exceed available cash or the investor’s balance.</p><div className="form-two-col"><label>{investmentKind === 'withdrawal' ? 'Amount to take' : 'Amount of investment'}<input type="number" min="0.01" step="0.01" value={investmentForm.amount} onChange={(event) => setInvestmentForm((current) => ({ ...current, amount: event.target.value }))} autoFocus /></label><label>{investmentKind === 'withdrawal' ? 'Date taken' : 'Date of investment'}<input type="date" value={investmentForm.date} onChange={(event) => setInvestmentForm((current) => ({ ...current, date: event.target.value }))} /></label></div><label className="full-label investment-note-label">Note<textarea value={investmentForm.note} onChange={(event) => setInvestmentForm((current) => ({ ...current, note: event.target.value }))} rows="4" /></label>{investmentError && <p className="error-message form-error" role="alert">{investmentError}</p>}<footer className="modal-actions"><button type="button" className="cancel-button" onClick={() => setInvestmentInvestor(null)} disabled={investmentSaving}>Cancel</button><button type="submit" className="add-investor-button" disabled={investmentSaving}>{investmentSaving ? 'Saving…' : editingInvestmentId ? 'Save changes' : 'Save and download PDF receipt'}</button></footer></form></section></div>}
 
       {modalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal() }}>
         <section className="investor-modal" role="dialog" aria-modal="true" aria-labelledby="investor-modal-title">

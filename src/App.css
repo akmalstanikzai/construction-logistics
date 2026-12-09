@@ -605,3 +605,17 @@ form label { display: block; margin-bottom: 9px; font-size: 12px; color: #334a62
 .settlement-modal .modal-actions { margin: 0; position: sticky; bottom: 0; background: #fff; }
 .settlement-modal .profit-negative, .investor-shares .profit-negative { color: #b42318; }
 .settlement-modal .profit-positive, .investor-shares .profit-positive { color: #188267; }
+
+.cash-warning { margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+
+.investor-overview.investor-cash-overview {
+  grid-template-columns: minmax(0, .7fr) repeat(2, minmax(0, 1.3fr));
+}
+.investor-cash-overview > div:nth-child(3) {
+  border-color: #bcd9eb;
+  background: linear-gradient(125deg, #edf6fc, #f7fbfe);
+}
+@media (max-width: 1100px) {
+  .investor-overview.investor-cash-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .investor-cash-overview > div:first-child { grid-column: 1 / -1; }
+}
