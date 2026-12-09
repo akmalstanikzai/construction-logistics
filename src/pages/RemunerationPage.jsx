@@ -1,3 +1,4 @@
+import { useFeedbackState } from '../lib/feedback'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { Register } from './PeoplePage'
@@ -9,7 +10,7 @@ export default function RemunerationPage() {
   const [totals, setTotals] = useState([])
   const [projects, setProjects] = useState([])
   const [balance, setBalance] = useState(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useFeedbackState('error')
   const [loading, setLoading] = useState(true)
   const load = useCallback(async () => {
     const [investments, remuneration, total] = await Promise.all([
@@ -21,7 +22,7 @@ export default function RemunerationPage() {
     if (failure) setError(failure.message)
     else { setTotals(investments.data); setProjects(remuneration.data); setBalance(total.data); setError('') }
     setLoading(false)
-  }, [])
+  }, [setError])
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- Load the server's completed remuneration and investment totals.
     load()

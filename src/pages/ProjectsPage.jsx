@@ -1,3 +1,5 @@
+import { useConfirmation } from '../lib/confirmation'
+import { useFeedbackState } from '../lib/feedback'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import DocumentPreview from '../components/DocumentPreview'
@@ -21,12 +23,13 @@ async function token() {
 }
 
 function ProjectsPage() {
+  const confirm = useConfirmation()
   const [projects, setProjects] = useState([])
   const [partners, setPartners] = useState([])
   const [muzaribs, setMuzaribs] = useState([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [error, setError] = useFeedbackState('error')
+  const [, setNotice] = useFeedbackState('success')
   const [today, setToday] = useState(kabulDate)
   useEffect(() => {
     const timer = window.setInterval(() => setToday(kabulDate()), 60000)
@@ -62,14 +65,14 @@ function ProjectsPage() {
     setProjects(rows.map((row) => ({ ...row, documents: byProject.get(row.id) ?? [], installments: [...(row.project_installments || [])].sort((a, b) => b.received_date.localeCompare(a.received_date) || b.created_at.localeCompare(a.created_at)) })))
     setError('')
     setLoading(false)
-  }, [])
+  }, [setError])
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- Load projects on mount.
     loadProjects()
     supabase.from('partners').select('id, first_name, last_name').order('last_name').then(({ data, error: listError }) => { if (listError) setError(listError.message); else setPartners(data) })
     supabase.from('muzaribs').select('id, first_name, last_name').order('last_name').then(({ data, error: listError }) => { if (listError) setError(listError.message); else setMuzaribs(data) })
-  }, [loadProjects])
+  }, [loadProjects, setError])
 
   async function uploadDocument(projectId, file) {
     if (!workerUrl) throw new Error('The document Worker URL is not configured.')
@@ -122,7 +125,7 @@ function ProjectsPage() {
 
   async function deleteProject(project) {
     if (project.installments.length) { setError('Projects with installment receipts cannot be deleted.'); return }
-    if (!window.confirm(`Delete ${project.name} and all its expenses, settings, and documents?`)) return
+    if (!await confirm(`Delete ${project.name} and all its expenses, settings, and documents?`)) return
     setUpdatingId(project.id); setError(''); setNotice('')
     try {
       for (const document of project.documents) await deleteDocument(project, document, false)
@@ -200,7 +203,7 @@ function ProjectsPage() {
 
   return <section className="investors-page projects-page" aria-label="Projects">
     <header className="investors-header"><div><p className="investors-eyebrow">ASMA AFGHAN</p><h1>Projects</h1><p className="investors-subtitle">Project records, status, and documents.</p></div><button className="add-investor-button" onClick={() => { setError(''); setEditingId(null); setForm(emptyProject); setModalOpen(true) }}><span aria-hidden="true">+</span> Add project</button></header>
-    {notice && <div className="investors-notice" role="status">{notice}</div>}
+
     {error && <div className="investors-alert" role="alert">{error}</div>}
     <div className="investor-list-heading"><h2>All projects</h2><span>{visible.length} {visible.length === 1 ? 'project' : 'projects'}</span><label className="investor-search"><span className="sr-only">Search projects</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search projects" /></label></div>
     <div className="project-filters" role="group" aria-label="Filter projects">
@@ -216,7 +219,7 @@ function ProjectsPage() {
         <div className="project-card-main"><div className="project-icon" aria-hidden="true">▤</div><div className="project-title"><h2>{project.name}</h2><p>{project.code_number} · {project.organization}</p></div><div className="project-header-actions">{days && <span className="project-status project-age">{days.startsIn ? `Starts in ${days.startsIn} ${days.startsIn === 1 ? 'day' : 'days'}` : days.elapsed === 0 ? 'Started today' : `Started ${days.elapsed} ${days.elapsed === 1 ? 'day' : 'days'} ago`}</span>}<span className={`project-status status-${project.status}`}>{statusLabels[project.status]}</span>{['in_progress', 'submitted'].includes(project.status) && <button type="button" className="add-investor-button" disabled={updatingId === project.id} onClick={() => updateStatus(project, project.status === 'in_progress' ? 'submitted' : 'completed')}>{project.status === 'in_progress' ? 'Submit' : 'Complete'}</button>}</div></div>
         <div className="project-card-summary"><div><span>Location</span><strong>{project.location}</strong></div><div><span>Total price</span><strong>{formatPrice(project.total_price)}</strong></div><div><span>{project.end_date ? 'Dates' : 'Start date'}</span><strong>{project.start_date || '—'}{project.end_date ? ` – ${project.end_date}` : ''}</strong></div><button type="button" className="investor-expand" aria-expanded={expanded} onClick={() => setExpandedId(expanded ? null : project.id)}>{expanded ? 'Hide details' : 'View details'} <span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button></div>
         {project.status === 'submitted' && <div className="project-workflow-actions"><button type="button" className="cancel-button" onClick={() => setExpandedId(project.id)}>Installments / receive money</button></div>}
-        {expanded && <div className="project-expanded">{(project.status === 'submitted' || project.installments.length > 0) && <ProjectInstallments project={project} onSaved={loadProjects} />}<InvestorShares key={`${project.id}-${project.status}-${project.start_date}`} projectId={project.id} /><div className="project-status-control"><div className="record-actions"><button type="button" onClick={() => editProject(project)}>Edit project</button><button type="button" className="record-delete" disabled={updatingId === project.id || project.status === 'completed' || project.installments.length > 0} onClick={() => deleteProject(project)}>Delete project</button></div><label>Project status<select value={project.status} disabled={updatingId === project.id || project.status === 'completed'} onChange={(event) => updateStatus(project, event.target.value)}><option value="in_progress" disabled={project.status !== 'in_progress'}>In progress</option><option value="submitted">Submitted</option><option value="completed" disabled={project.status === 'in_progress'}>Completed</option></select></label></div><div className="project-note"><span>Project base</span><p>{project.project_base || '—'}</p></div>{project.project_base === 'Muzarebah' && <div className="project-note"><span>Muzarib</span><p>{muzaribs.find((person) => person.id === project.muzarib_id)?.first_name} {muzaribs.find((person) => person.id === project.muzarib_id)?.last_name}</p></div>}{project.project_base === 'Musharekah' && <div className="project-note"><span>Partners</span><p>{project.project_partners.map((link) => { const person = partners.find((item) => item.id === link.partner_id); return person ? `${person.first_name} ${person.last_name}` : 'Unknown partner' }).join(', ') || 'No partners selected'}</p></div>}<div className="project-note"><span>Note</span><p>{project.note || '—'}</p></div><div className="project-doc-heading"><div><h3>Documents</h3><p>{project.documents.length} attached</p></div><label className="cancel-button project-attach">{uploadingId === project.id ? 'Uploading…' : '+ Attach documents'}<input type="file" multiple accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.txt" disabled={uploadingId === project.id} onChange={(event) => attachDocuments(project, event)} /></label></div>{project.documents.length ? <div className="project-doc-list">{project.documents.map((document) => <div className="record-document" key={document.id}><button type="button" onClick={() => previewDocument(project, document)}><span>▤</span>{document.file_name}<small>View</small></button><button type="button" onClick={() => renameDocument(document)}>Rename</button><button type="button" className="record-delete" onClick={async () => { if (!window.confirm(`Delete ${document.file_name}?`)) return; try { await deleteDocument(project, document) } catch (deleteError) { setError(deleteError.message) } }}>Delete</button></div>)}</div> : <p className="investment-empty">No documents attached yet.</p>}</div>}
+        {expanded && <div className="project-expanded">{(project.status === 'submitted' || project.installments.length > 0) && <ProjectInstallments project={project} onSaved={loadProjects} />}<InvestorShares key={`${project.id}-${project.status}-${project.start_date}`} projectId={project.id} /><div className="project-status-control"><div className="record-actions"><button type="button" onClick={() => editProject(project)}>Edit project</button><button type="button" className="record-delete" disabled={updatingId === project.id || project.status === 'completed' || project.installments.length > 0} onClick={() => deleteProject(project)}>Delete project</button></div><label>Project status<select value={project.status} disabled={updatingId === project.id || project.status === 'completed'} onChange={(event) => updateStatus(project, event.target.value)}><option value="in_progress" disabled={project.status !== 'in_progress'}>In progress</option><option value="submitted">Submitted</option><option value="completed" disabled={project.status === 'in_progress'}>Completed</option></select></label></div><div className="project-note"><span>Project base</span><p>{project.project_base || '—'}</p></div>{project.project_base === 'Muzarebah' && <div className="project-note"><span>Muzarib</span><p>{muzaribs.find((person) => person.id === project.muzarib_id)?.first_name} {muzaribs.find((person) => person.id === project.muzarib_id)?.last_name}</p></div>}{project.project_base === 'Musharekah' && <div className="project-note"><span>Partners</span><p>{project.project_partners.map((link) => { const person = partners.find((item) => item.id === link.partner_id); return person ? `${person.first_name} ${person.last_name}` : 'Unknown partner' }).join(', ') || 'No partners selected'}</p></div>}<div className="project-note"><span>Note</span><p>{project.note || '—'}</p></div><div className="project-doc-heading"><div><h3>Documents</h3><p>{project.documents.length} attached</p></div><label className="cancel-button project-attach">{uploadingId === project.id ? 'Uploading…' : '+ Attach documents'}<input type="file" multiple accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.txt" disabled={uploadingId === project.id} onChange={(event) => attachDocuments(project, event)} /></label></div>{project.documents.length ? <div className="project-doc-list">{project.documents.map((document) => <div className="record-document" key={document.id}><button type="button" onClick={() => previewDocument(project, document)}><span>▤</span>{document.file_name}<small>View</small></button><button type="button" onClick={() => renameDocument(document)}>Rename</button><button type="button" className="record-delete" onClick={async () => { if (!await confirm(`Delete ${document.file_name}?`)) return; try { await deleteDocument(project, document) } catch (deleteError) { setError(deleteError.message) } }}>Delete</button></div>)}</div> : <p className="investment-empty">No documents attached yet.</p>}</div>}
       </article>
     })}</div>}
     {settlement && <ProjectSettlement project={settlement.project} target={settlement.target} onClose={() => setSettlement(null)} onSaved={async () => { setExpandedId(settlement.project.id); await loadProjects() }} />}

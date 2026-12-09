@@ -1,3 +1,5 @@
+import { useConfirmation } from '../lib/confirmation'
+import { useFeedbackState } from '../lib/feedback'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import ProfilePhoto from '../components/ProfilePhoto'
@@ -19,12 +21,13 @@ async function documentRequest(kind, id, method, file) {
 }
 
 export function Register({ kind, title, summary, renderDetails, onChanged }) {
+  const confirm = useConfirmation()
   const singular = kind === 'facilitators' ? 'Facilitator' : kind === 'partners' ? 'Partner' : 'Muzarib'
   const plural = kind === 'facilitators' ? 'Facilitators' : kind === 'partners' ? 'Partners' : 'Muzaribs'
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [error, setError] = useFeedbackState('error')
+  const [, setNotice] = useFeedbackState('success')
   const [query, setQuery] = useState('')
   const [form, setForm] = useState(blank)
   const [editingId, setEditingId] = useState(null)
@@ -32,11 +35,12 @@ export function Register({ kind, title, summary, renderDetails, onChanged }) {
   const [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState(null)
   const load = useCallback(async () => {
-    const { data, error: loadError } = await supabase.from(kind).select('id, first_name, last_name, phone_number, inheritor_name, inheritor_phone_number, nic_r2_key, photo_r2_key').order('last_name').order('first_name')
+    const columns = 'id, first_name, last_name, phone_number, inheritor_name, inheritor_phone_number, nic_r2_key'
+    const { data, error: loadError } = await supabase.from(kind).select(kind === 'facilitators' ? columns : `${columns}, photo_r2_key`).order('last_name').order('first_name')
     if (loadError) setError(loadError.message)
     else { setRows(data); setError('') }
     setLoading(false)
-  }, [kind])
+  }, [kind, setError])
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- Load records from Supabase on mount.
     load()
@@ -66,7 +70,7 @@ export function Register({ kind, title, summary, renderDetails, onChanged }) {
     setSaving(false)
   }
   async function remove(row) {
-    if (!window.confirm(`Delete ${row.first_name} ${row.last_name}? Linked records will prevent deletion.`)) return
+    if (!await confirm(`Delete ${row.first_name} ${row.last_name}? Linked records will prevent deletion.`)) return
     try {
       const { count, error: projectError } = await (kind === 'facilitators' ? supabase.from('investors').select('id', { count: 'exact', head: true }).eq('facilitator_id', row.id) : kind === 'partners' ? supabase.from('project_partners').select('project_id', { count: 'exact', head: true }).eq('partner_id', row.id) : supabase.from('projects').select('id', { count: 'exact', head: true }).eq('muzarib_id', row.id))
       if (projectError) throw projectError
@@ -92,7 +96,7 @@ export function Register({ kind, title, summary, renderDetails, onChanged }) {
   }
   return <section aria-label={plural}>
     <header className="investors-header"><div><p className="investors-eyebrow">ASMA AFGHAN</p><h1>{title || plural}</h1><p className="investors-subtitle">{singular} records and inheritance contacts.</p></div><button className="add-investor-button" onClick={() => { setForm(blank); setEditingId(null); setModalOpen(true) }}>+ Add {singular}</button></header>
-    {notice && <div className="investors-notice" role="status">{notice}</div>}{error && <div className="investors-alert" role="alert">{error}</div>}
+    {error && <div className="investors-alert" role="alert">{error}</div>}
     {summary}
     <div className="investor-list-heading"><h2>{plural}</h2><span>{visible.length} {visible.length === 1 ? 'person' : 'people'}</span><label className="investor-search"><span className="sr-only">Search {plural}</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${plural}`} /></label></div>
     {loading ? <div className="investors-state"><span className="loader" /></div> : !rows.length ? <div className="investors-empty"><h2>No {plural} yet</h2><p>Add a {singular} to start your register.</p></div> : <div className="investor-cards">{visible.map((row) => <article className="investor-card" key={row.id}><div className="project-card-main">{kind !== 'facilitators' ? <ProfilePhoto kind={kind} person={row} onChanged={load} /> : <div className="project-icon" aria-hidden="true">◇</div>}<div className="project-title"><h2>{row.first_name} {row.last_name}</h2><p>{row.phone_number}</p></div></div><div className="project-card-summary"><div><span>Inheritor</span><strong>{row.inheritor_name}</strong></div><div><span>Inheritor number</span><strong>{row.inheritor_phone_number}</strong></div><div className="record-actions"><button type="button" onClick={() => { setForm({ ...blank, ...row }); setEditingId(row.id); setModalOpen(true) }}>Edit</button><button type="button" className="record-delete" onClick={() => remove(row)}>Delete</button></div></div>{renderDetails?.(row)}<div className="record-actions" style={{ padding: '0 24px 20px' }}>{row.nic_r2_key ? <button type="button" onClick={() => openDocument(row)}>View NID document</button> : <label className="cancel-button project-attach">Attach NID document<input type="file" accept="application/pdf,image/*" onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; try { await documentRequest(kind, row.id, 'POST', file); await load(); setNotice('Document attached.') } catch (failure) { setError(failure.message) } event.target.value = '' }} /></label>}</div></article>)}</div>}

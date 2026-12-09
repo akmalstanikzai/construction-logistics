@@ -1,3 +1,5 @@
+import { useConfirmation } from '../lib/confirmation'
+import { useFeedbackState } from '../lib/feedback'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { downloadInvestorReport, downloadReceipt } from '../receipt'
@@ -38,18 +40,19 @@ function validDocument(file) {
 }
 
 function InvestorsPage({ cash }) {
+  const confirm = useConfirmation()
   const [investors, setInvestors] = useState([])
   const [facilitators, setFacilitators] = useState([])
   const [expandedInvestorId, setExpandedInvestorId] = useState(null)
   const [investorQuery, setInvestorQuery] = useState('')
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+  const [loadError, setLoadError] = useFeedbackState('error')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingInvestorId, setEditingInvestorId] = useState(null)
   const [form, setForm] = useState(emptyForm)
   const [saving, setSaving] = useState(false)
-  const [formError, setFormError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [formError, setFormError] = useFeedbackState('error')
+  const [, setNotice] = useFeedbackState('success')
   const [downloadingId, setDownloadingId] = useState('')
   const [preview, setPreview] = useState(null)
   const closePreview = useCallback(() => setPreview(null), [])
@@ -59,7 +62,7 @@ function InvestorsPage({ cash }) {
   const [investmentForm, setInvestmentForm] = useState(() => ({ amount: '', date: '', note: '' }))
   const [investmentKind, setInvestmentKind] = useState('deposit')
   const [investmentSaving, setInvestmentSaving] = useState(false)
-  const [investmentError, setInvestmentError] = useState('')
+  const [investmentError, setInvestmentError] = useFeedbackState('error')
   const workerUrl = import.meta.env.VITE_R2_WORKER_URL?.replace(/\/$/, '')
   const overall = investmentTotals(investors.flatMap((investor) => investor.investments))
   const visibleInvestors = investors.filter((investor) => `${investor.first_name} ${investor.last_name}`.toLocaleLowerCase().includes(investorQuery.trim().toLocaleLowerCase()))
@@ -124,7 +127,7 @@ function InvestorsPage({ cash }) {
       investments: investmentsByInvestor.get(investor.id) ?? [],
     })))
     setLoading(false)
-  }, [])
+  }, [setLoadError])
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- Load data from Supabase when the page mounts.
@@ -337,7 +340,7 @@ function InvestorsPage({ cash }) {
 
   async function deleteInvestor(investor) {
     if (investor.investments.some((item) => item.settlement_project_id)) { setLoadError('Investors with completed project profit or loss entries cannot be deleted.'); return }
-    if (!window.confirm(`Delete ${investor.first_name} ${investor.last_name} and all investment history?`)) return
+    if (!await confirm(`Delete ${investor.first_name} ${investor.last_name} and all investment history?`)) return
     setLoadError(''); setNotice('')
     try {
       if (investor.photo_r2_key) await photoRequest('investors', investor.id, 'DELETE')
@@ -355,7 +358,7 @@ function InvestorsPage({ cash }) {
   }
 
   async function deleteInvestment(investor, item) {
-    if (!window.confirm(`Delete this ${item.kind === 'withdrawal' ? 'withdrawal' : 'investment'}?`)) return
+    if (!await confirm(`Delete this ${item.kind === 'withdrawal' ? 'withdrawal' : 'investment'}?`)) return
     const balanceAfter = investor.investments.reduce((sum, entry) => entry.id === item.id ? sum : sum + (entry.kind === 'withdrawal' ? -1 : 1) * Number(entry.amount), 0)
     if (balanceAfter < 0) { setLoadError('Deleting this investment would make the balance negative.'); return }
     const { error } = await supabase.from('investments').delete().eq('id', item.id)
@@ -439,7 +442,7 @@ function InvestorsPage({ cash }) {
         </button>
       </header>
 
-      {notice && <div className="investors-notice" role="status">{notice}</div>}
+
       {loadError && <div className="investors-alert" role="alert">{loadError}</div>}
 
       {!loading && <div className="investor-overview investor-cash-overview" aria-label="Investment overview"><div><span>Investors</span><strong>{investors.length}</strong></div><div><span>Current investment balance</span><strong>{formatAmount(overall.balance)}</strong></div><div><span>Existing cash</span><strong>{cash === null ? 'Unavailable' : formatAmount(cash)}</strong></div></div>}
@@ -475,7 +478,7 @@ function InvestorsPage({ cash }) {
                   </label>}
                 </div>
                 <div className="investor-summary"><div><span>Current balance</span><strong>{formatAmount(totals.balance)}</strong></div><div><span>Added</span><strong>{formatAmount(totals.added)}</strong></div><div><span>Withdrawn</span><strong>{formatAmount(totals.withdrawn)}</strong></div><button type="button" className="investor-expand" aria-expanded={expanded} onClick={() => setExpandedInvestorId(expanded ? null : investor.id)}>{expanded ? 'Hide details' : 'View details'} <span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button></div>
-                {expanded && <div className="investor-expanded"><div className="record-actions"><button type="button" onClick={() => editInvestor(investor)}>Edit investor</button><button type="button" className="record-delete" onClick={() => deleteInvestor(investor)}>Delete investor</button>{investor.nic_r2_key && <button type="button" className="record-delete" onClick={async () => { if (!window.confirm("Delete this NID document?")) return; try { await deleteNic(investor); await loadInvestors(); setNotice("NID document deleted.") } catch (error) { setLoadError(error.message) } }}>Delete NID</button>}</div><div className="investor-details">
+                {expanded && <div className="investor-expanded"><div className="record-actions"><button type="button" onClick={() => editInvestor(investor)}>Edit investor</button><button type="button" className="record-delete" onClick={() => deleteInvestor(investor)}>Delete investor</button>{investor.nic_r2_key && <button type="button" className="record-delete" onClick={async () => { if (!await confirm("Delete this NID document?")) return; try { await deleteNic(investor); await loadInvestors(); setNotice("NID document deleted.") } catch (error) { setLoadError(error.message) } }}>Delete NID</button>}</div><div className="investor-details">
                   <div><span className="detail-label">Contact numbers</span><p>{displayPhones(investorPhones)}</p></div>
                   <div><span className="detail-label">Investment facilitator</span><p>{investor.facilitator_id ? facilitators.filter((person) => person.id === investor.facilitator_id).map((person) => `${person.first_name} ${person.last_name}`).join('') || investor.investment_facilitator : investor.investment_facilitator || '—'}</p></div>
                   <div><span className="detail-label">Inheritor</span><p>{investor.inheritor_name}</p></div>

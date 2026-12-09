@@ -1,3 +1,4 @@
+import { useFeedbackState } from '../lib/feedback'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabase'
 
@@ -19,7 +20,8 @@ export default function ProjectSettlement({ project, target, onClose, onSaved })
   const [cashReturn, setCashReturn] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useFeedbackState('error')
+  const [, setNotice] = useFeedbackState('success')
   const [done, setDone] = useState(false)
   const completing = target === 'completed'
   const load = useCallback(async () => {
@@ -32,7 +34,7 @@ export default function ProjectSettlement({ project, target, onClose, onSaved })
     if (loadError) { setData(null); setCashReturn(null); setError(loadError.message) }
     else { setData(settlement.data); setCashReturn(Number(cash.data)) }
     setLoading(false)
-  }, [project.id])
+  }, [project.id, setError])
   useEffect(() => {
     dialog.current.showModal()
     // oxlint-disable-next-line react/set-state-in-effect -- Fetch the server settlement when opening the dialog.
@@ -43,7 +45,7 @@ export default function ProjectSettlement({ project, target, onClose, onSaved })
     setSaving(true); setError('')
     const { data: saved, error: saveError } = await supabase.rpc('change_project_status', { p_project_id: project.id, p_status: target, p_expected: data })
     if (saveError) setError(saveError.message)
-    else { setData(saved); if (saved.cash_return !== undefined) setCashReturn(Number(saved.cash_return)); setDone(true); window.dispatchEvent(new Event('cash-changed')); await onSaved() }
+    else { setData(saved); if (saved.cash_return !== undefined) setCashReturn(Number(saved.cash_return)); setDone(true); setNotice(completing ? 'Project completed. Investor balances and cash updated.' : 'Project submitted. Investor shares frozen.'); window.dispatchEvent(new Event('cash-changed')); await onSaved() }
     setSaving(false)
   }
 

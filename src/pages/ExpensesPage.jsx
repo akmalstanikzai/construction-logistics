@@ -1,3 +1,5 @@
+import { useConfirmation } from '../lib/confirmation'
+import { useFeedbackState } from '../lib/feedback'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { allocateMusharekah } from '../lib/musharekah'
@@ -26,6 +28,7 @@ async function accessToken() {
 }
 
 function ExpensesPage({ cash }) {
+  const confirm = useConfirmation()
   const [partners, setPartners] = useState([])
   const [projects, setProjects] = useState([])
   const [settings, setSettings] = useState([])
@@ -40,8 +43,8 @@ function ExpensesPage({ cash }) {
   const [editingExpenseId, setEditingExpenseId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [error, setError] = useFeedbackState('error')
+  const [, setNotice] = useFeedbackState('success')
   const [preview, setPreview] = useState(null)
   const closePreview = useCallback(() => setPreview(null), [])
 
@@ -67,7 +70,7 @@ function ExpensesPage({ cash }) {
       setProjectId((current) => current || projectResult.data[0]?.id || '')
     }
     setLoading(false)
-  }, [])
+  }, [setError])
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- Load expense records on mount.
@@ -104,6 +107,7 @@ function ExpensesPage({ cash }) {
     else {
       setSettings((current) => [...current.filter((item) => item.project_id !== projectId || item.expense_type !== type), { project_id: projectId, expense_type: type, enabled }])
       if (!enabled && activeType === type) setActiveType('')
+      setNotice(`${labels[type]} ${enabled ? 'enabled' : 'disabled'} for this project.`)
     }
     setBusy(false)
   }
@@ -143,9 +147,10 @@ function ExpensesPage({ cash }) {
     }
     const { data, error: saveError } = await (editingExpenseId ? supabase.from('project_expenses').update({ expense_date: payload.expense_date, amount: payload.amount, note: payload.note, funding_partner_id: payload.funding_partner_id }).eq('id', editingExpenseId) : supabase.from('project_expenses').insert(payload)).select('id').single()
     if (saveError) { setError(saveError.message); setBusy(false); return }
+    let attachmentFailed = false
     if (form.file) {
       try { await upload(data.id, form.file) }
-      catch (uploadError) { setError(`Expense saved, but its attachment failed: ${uploadError.message}`) }
+      catch (uploadError) { attachmentFailed = true; setError(`Expense saved, but its attachment failed: ${uploadError.message}`) }
     }
     const wasEditing = Boolean(editingExpenseId)
     setForm(newExpense())
@@ -153,7 +158,7 @@ function ExpensesPage({ cash }) {
     setActiveType('')
     setSelectedType(activeType)
     await load()
-    if (!form.file) setNotice(wasEditing ? 'Expense updated successfully.' : 'Expense added successfully.')
+    if (!attachmentFailed) setNotice(wasEditing ? 'Expense updated successfully.' : 'Expense added successfully.')
     setBusy(false)
   }
 
@@ -166,7 +171,7 @@ function ExpensesPage({ cash }) {
   }
 
   async function deleteExpense(item) {
-    if (!window.confirm('Delete this expense and its attachment?')) return
+    if (!await confirm('Delete this expense and its attachment?')) return
     setBusy(true); setError(''); setNotice('')
     try {
       const attachment = documents.find((document) => document.expense_id === item.id)
@@ -224,7 +229,7 @@ function ExpensesPage({ cash }) {
 
   return <section className="investors-page expenses-page" aria-label="Project expenses">
     <header className="investors-header"><div><p className="investors-eyebrow">ASMA AFGHAN</p><h1>Expenses</h1><p className="investors-subtitle">Manage expense types and records for each project. Tax is calculated as a percentage of the project total.</p></div></header>
-    {notice && <div className="investors-notice" role="status">{notice}</div>}
+
     {error && <div className="investors-alert" role="alert">{error}</div>}
     {loading ? <div className="investors-state"><span className="loader" /></div> : !projects.length ? <div className="investors-empty"><h2>No projects yet</h2><p>Add a project before recording expenses.</p></div> : <>
       <div className="expense-toolbar"><label>Choose a project<select value={projectId} onChange={(event) => { setProjectId(event.target.value); setActiveType(''); setSelectedType(''); setNotice(''); setError('') }}>{projects.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.code_number}</option>)}</select></label><div className="expense-total"><span>Total recorded expenses</span><strong>{money(total)}</strong><small>{projectExpenses.length} recorded {projectExpenses.length === 1 ? 'entry' : 'entries'}{taxEnabled ? ' + tax' : ''}</small></div></div>
@@ -241,7 +246,7 @@ function ExpensesPage({ cash }) {
         {currentType === 'tax' && <form className="tax-form" onSubmit={saveTax}><label>Tax percentage<div className="tax-input"><input type="number" min="0" max="100" step="0.01" value={taxRate} onChange={(event) => setTaxRate(event.target.value)} /><span>%</span></div></label><div className="tax-calculation"><span>{money(project?.total_price || 0)} × {taxRate || 0}%</span><strong>{money(taxAmount)}</strong><small>{taxEnabled ? 'Included in total expenses' : 'Turn on Tax to include this amount'}</small></div><button className="add-investor-button" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save tax rate'}</button></form>}
         {currentType !== 'tax' && (selectedExpenses.length ? <div className="expense-records">{selectedExpenses.map((item) => {
           const attachment = documents.find((document) => document.expense_id === item.id)
-          return <div className="expense-record" key={item.id}><div><strong>{money(item.amount)}</strong><span>{item.expense_date}</span>{isMusharekah && <p>Paid from: {item.funding_partner_id ? fundingTotals.find((source) => source.id === item.funding_partner_id)?.name || 'Partner' : 'Investors balance'}</p>}{item.note && <p>{item.note}</p>}</div><div className="record-actions"><button type="button" onClick={() => editExpense(item)}>Edit</button><button type="button" className="record-delete" onClick={() => deleteExpense(item)}>Delete</button>{attachment && <><button type="button" onClick={() => previewDocument(attachment)}>View {attachment.file_name}</button><button type="button" onClick={() => renameExpenseDocument(attachment)}>Rename attachment</button><button type="button" className="record-delete" onClick={async () => { if (!window.confirm(`Delete ${attachment.file_name}?`)) return; try { await deleteExpenseDocument(attachment) } catch (deleteError) { setError(deleteError.message) } }}>Delete attachment</button></>}</div></div>
+          return <div className="expense-record" key={item.id}><div><strong>{money(item.amount)}</strong><span>{item.expense_date}</span>{isMusharekah && <p>Paid from: {item.funding_partner_id ? fundingTotals.find((source) => source.id === item.funding_partner_id)?.name || 'Partner' : 'Investors balance'}</p>}{item.note && <p>{item.note}</p>}</div><div className="record-actions"><button type="button" onClick={() => editExpense(item)}>Edit</button><button type="button" className="record-delete" onClick={() => deleteExpense(item)}>Delete</button>{attachment && <><button type="button" onClick={() => previewDocument(attachment)}>View {attachment.file_name}</button><button type="button" onClick={() => renameExpenseDocument(attachment)}>Rename attachment</button><button type="button" className="record-delete" onClick={async () => { if (!await confirm(`Delete ${attachment.file_name}?`)) return; try { await deleteExpenseDocument(attachment) } catch (deleteError) { setError(deleteError.message) } }}>Delete attachment</button></>}</div></div>
         })}</div> : <div className="expense-detail-empty"><strong>No {labels[currentType].toLowerCase()} expenses yet</strong><p>{selectedEnabled ? 'Use Add expense to record the first one.' : 'Switch this type on when the project needs it.'}</p></div>)}
       </div></div>
     </>}

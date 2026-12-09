@@ -1,9 +1,12 @@
+import { useConfirmation } from '../lib/confirmation'
+import { useFeedbackState } from '../lib/feedback'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { photoRequest } from '../lib/profilePhoto'
 
 
 export default function ProfilePhoto({ kind, person, onChanged }) {
+  const confirm = useConfirmation()
   const [url, setUrl] = useState('')
   const [previewUrl, setPreviewUrl] = useState('')
   const dialogRef = useRef(null)
@@ -19,7 +22,8 @@ export default function ProfilePhoto({ kind, person, onChanged }) {
     }
   }, [previewUrl])
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useFeedbackState('error')
+  const [, setNotice] = useFeedbackState('success')
   useEffect(() => {
     let active = true
     let objectUrl
@@ -31,13 +35,15 @@ export default function ProfilePhoto({ kind, person, onChanged }) {
       if (active) { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl) }
     }).catch(failure => { if (active) setError(failure.message) })
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl) }
-  }, [kind, person.id, person.photo_r2_key])
+  }, [kind, person.id, person.photo_r2_key, setError])
   async function change(file) {
+    if (!file && !await confirm(`Remove the profile photo for ${person.first_name} ${person.last_name}?`, { title: 'Remove photo?', confirmLabel: 'Remove' })) return
     setBusy(true); setError('')
     try {
       if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size || file.size > 5 * 1024 * 1024)) throw new Error('Choose a JPEG, PNG, or WebP photo up to 5 MB.')
       await photoRequest(kind, person.id, file ? 'POST' : 'DELETE', file)
       await onChanged()
+      setNotice(file ? 'Profile photo saved.' : 'Profile photo removed.')
     } catch (failure) { setError(failure.message) }
     finally { setBusy(false) }
   }

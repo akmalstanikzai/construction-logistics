@@ -1,3 +1,5 @@
+import { useConfirmation } from '../lib/confirmation'
+import { useFeedbackState } from '../lib/feedback'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import MusharekahAllocation from '../components/MusharekahAllocation'
@@ -23,6 +25,7 @@ function CalculationLabel({ formula, children }) {
 }
 
 function ProfitPage() {
+  const confirm = useConfirmation()
   const [projects, setProjects] = useState([])
   const [expenses, setExpenses] = useState([])
   const [partners, setPartners] = useState([])
@@ -33,8 +36,8 @@ function ProfitPage() {
   const [rates, setRates] = useState(defaults)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [error, setError] = useFeedbackState('error')
+  const [, setNotice] = useFeedbackState('success')
 
   const load = useCallback(async () => {
     const results = await Promise.all([
@@ -57,7 +60,7 @@ function ProfitPage() {
       setProjectId((id) => id || results[0].data[0]?.id || '')
     }
     setLoading(false)
-  }, [])
+  }, [setError])
   useEffect(() => { load() }, [load])
   useEffect(() => {
     const saved = settings.find((item) => item.project_id === projectId)
@@ -101,7 +104,7 @@ function ProfitPage() {
   const investorLoss = round(loss - companyLoss)
 
   async function resetSettings() {
-    if (!window.confirm('Delete the saved percentages and loss allocation for this project?')) return
+    if (!await confirm('Delete the saved percentages and loss allocation for this project?')) return
     setSaving(true); setError(''); setNotice('')
     const { error: deleteError } = await supabase.from('project_financial_settings').delete().eq('project_id', projectId)
     if (deleteError) setError(deleteError.message)
@@ -126,7 +129,7 @@ function ProfitPage() {
 
   return <section className="investors-page profit-page" aria-label="Project profit and loss">
     <header className="investors-header"><div><p className="investors-eyebrow">ASMA AFGHAN</p><h1>Profit & loss</h1><p className="investors-subtitle">A live financial breakdown for each project.</p></div></header>
-    {error && <div className="investors-alert" role="alert">{error}</div>}{notice && <div className="investors-notice" role="status">{notice}</div>}
+    {error && <div className="investors-alert" role="alert">{error}</div>}
     {loading ? <div className="investors-state"><span className="loader" /></div> : !projects.length ? <div className="investors-empty"><h2>No projects yet</h2><p>Add a project to see its profit and loss.</p></div> : <>
       <div className="profit-picker"><label>Project<select value={projectId} onChange={(event) => { setProjectId(event.target.value); setNotice(''); setError('') }}>{projects.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.code_number}</option>)}</select></label><div className="profit-project-type"><span>Project type</span><strong>{project?.project_base || 'Not specified'}</strong></div></div>
       {project?.status === 'completed' && <p className="profit-help">This project is completed. Its posted investor amounts and financial settings are locked.</p>}

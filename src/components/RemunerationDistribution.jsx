@@ -1,3 +1,4 @@
+import { useFeedbackState } from '../lib/feedback'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 
@@ -7,8 +8,8 @@ export default function RemunerationDistribution({ facilitatorTotals }) {
   const [status, setStatus] = useState(null)
   const [history, setHistory] = useState([])
   const [rates, setRates] = useState({ company: '', facilitators: '' })
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [error, setError] = useFeedbackState('error')
+  const [, setNotice] = useFeedbackState('success')
   const [busy, setBusy] = useState(false)
   const [payment, setPayment] = useState(null)
   const load = useCallback(async (refreshRates = true) => {
@@ -25,7 +26,7 @@ export default function RemunerationDistribution({ facilitatorTotals }) {
       return { ...current, payable: Number(recipient?.payable || 0) }
     })
     if (refreshRates) setRates({ company: distribution.data.company_percentage ?? '', facilitators: distribution.data.facilitator_percentage ?? '' })
-  }, [])
+  }, [setError])
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- Refresh server allocations when the facilitator register changes.
     load()
@@ -77,7 +78,7 @@ export default function RemunerationDistribution({ facilitatorTotals }) {
   return <section className="remuneration-distribution" aria-label="Remuneration percentages and withdrawals">
     <h2>Divide remuneration</h2><button type="button" className="cancel-button" disabled={busy} onClick={() => load(false)}>Refresh balances</button>
     {error && <div className="investors-alert" role="alert">{error}</div>}
-    {notice && <div className="investors-notice" role="status">{notice}</div>}
+
     {!status ? <p role="status">Loading distribution and cash…</p> : <>
       <form className="remuneration-split-form" onSubmit={saveRates}>
         <label>Company percentage<input type="number" required min="0" max="100" step="0.01" disabled={busy} value={rates.company} onChange={(event) => setRates({ ...rates, company: event.target.value })} /><span>%</span></label>

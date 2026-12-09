@@ -1,3 +1,4 @@
+import { useFeedbackState } from '../lib/feedback'
 import { useState } from 'react'
 import { supabase } from '../supabase'
 
@@ -7,8 +8,8 @@ const emptyReceipt = () => ({ id: crypto.randomUUID(), amount: '', date: '', not
 export default function ProjectInstallments({ project, onSaved }) {
   const [form, setForm] = useState(emptyReceipt)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [error, setError] = useFeedbackState('error')
+  const [, setNotice] = useFeedbackState('success')
   const receipts = project.installments
   const received = receipts.reduce((sum, item) => sum + Number(item.amount), 0)
   const remaining = Math.round((Number(project.total_price || 0) - received) * 100) / 100
@@ -47,6 +48,6 @@ export default function ProjectInstallments({ project, onSaved }) {
     </form>}
     {project.status === 'submitted' && remaining === 0 && <p role="status">The full project amount has been received. Complete the project to settle investor profit or loss.</p>}
     {error && <p className="error-message" role="alert">{error}</p>}
-    {notice && <p className="investors-notice" role="status">{notice}</p>}
+
   </section>
 }

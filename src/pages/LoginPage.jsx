@@ -1,3 +1,4 @@
+import { useFeedbackState } from '../lib/feedback'
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import BrandMark from '../components/BrandMark'
@@ -5,7 +6,7 @@ import BrandMark from '../components/BrandMark'
 function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useFeedbackState('error')
   const [submitting, setSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
