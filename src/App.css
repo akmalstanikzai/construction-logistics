@@ -609,7 +609,7 @@ form label { display: block; margin-bottom: 9px; font-size: 12px; color: #334a62
 .cash-warning { margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 8px 16px; }
 
 .investor-overview.investor-cash-overview {
-  grid-template-columns: minmax(0, .7fr) repeat(2, minmax(0, 1.3fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .investor-cash-overview > div:nth-child(3) {
   border-color: #bcd9eb;
@@ -617,7 +617,7 @@ form label { display: block; margin-bottom: 9px; font-size: 12px; color: #334a62
 }
 @media (max-width: 1100px) {
   .investor-overview.investor-cash-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .investor-cash-overview > div:first-child { grid-column: 1 / -1; }
+  .investor-cash-overview > div:last-child { grid-column: 1 / -1; }
 }
 
 .project-installments { padding-block: 18px; border-bottom: 1px solid #dce6ef; margin-bottom: 18px; }
@@ -680,3 +680,28 @@ form label { display: block; margin-bottom: 9px; font-size: 12px; color: #334a62
 .profile-photo-dialog::backdrop { background: rgba(8, 20, 35, .75); }
 .profile-photo-preview .document-preview-header { background: #fff; }
 .profile-photo-preview > img { display: block; width: 100%; height: min(78dvh, 800px); object-fit: contain; }
+
+/* Keep remuneration operations in separate, clearly labelled panels. */
+.remuneration-navigation { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 24px; padding: 8px; border: 1px solid #dce6ef; border-radius: 12px; background: #f2f7fb; }
+.remuneration-navigation button { flex: 1 1 130px; min-height: 44px; padding: 10px 14px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #385a76; font: 600 12px 'Manrope', sans-serif; cursor: pointer; }
+.remuneration-navigation button:hover { background: #e3eef7; }
+.remuneration-navigation button[aria-pressed="true"] { background: #173d63; border-color: #173d63; color: #fff; }
+.remuneration-navigation button:focus-visible { outline: 2px solid #5792cc; outline-offset: 3px; }
+.remuneration-panel { min-width: 0; margin-block: 20px; padding: 24px; border: 1px solid #dce6ef; border-radius: 12px; background: #fff; }
+.remuneration-distribution.remuneration-panel { padding-block: 24px; }
+.remuneration-operation-header { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 14px; margin-bottom: 18px; }
+.remuneration-operation-header h2, .remuneration-panel .investors-header h2 { margin: 5px 0 8px; color: #173d63; font: 700 21px 'Manrope', sans-serif; }
+.remuneration-operation-header .profit-help { margin: 0; max-width: 720px; line-height: 1.7; }
+.remuneration-operation-header > button { min-height: 44px; }
+.remuneration-saved-split { padding: 12px 16px; border-radius: 8px; background: #f2f7fb; color: #385a76; font-size: 13px; line-height: 1.6; }
+.remuneration-sources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.remuneration-panel .remuneration-projects { margin-block: 0; }
+.remuneration-panel .remuneration-withdrawal-form { margin-top: 24px; padding: 20px; border: 1px solid #c8dced; border-radius: 10px; background: #f7fbfe; }
+@media (max-width: 680px) {
+  .remuneration-navigation button { flex-basis: calc(50% - 8px); padding-inline: 8px; }
+  .remuneration-panel, .remuneration-distribution.remuneration-panel { padding: 16px; }
+  .remuneration-sources { grid-template-columns: minmax(0, 1fr); }
+  .remuneration-split-form > label { flex: 1 1 100%; grid-template-columns: minmax(0, 1fr) auto; }
+  .remuneration-split-form > button { width: 100%; min-height: 44px; }
+  .remuneration-panel .remuneration-withdrawal-form { padding: 14px; }
+}

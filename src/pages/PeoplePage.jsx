@@ -21,7 +21,8 @@ async function documentRequest(kind, id, method, file) {
   return response
 }
 
-export function Register({ kind, title, summary, renderDetails, onChanged }) {
+export function Register({ kind, title, summary, renderDetails, onChanged, embedded = false }) {
+  const Heading = embedded ? 'h2' : 'h1'
   const confirm = useConfirmation()
   const singular = kind === 'facilitators' ? 'Facilitator' : kind === 'partners' ? 'Partner' : 'Muzarib'
   const plural = kind === 'facilitators' ? 'Facilitators' : kind === 'partners' ? 'Partners' : 'Muzaribs'
@@ -96,7 +97,7 @@ export function Register({ kind, title, summary, renderDetails, onChanged }) {
     } catch (failure) { setError(failure.message) }
   }
   return <section aria-label={plural}>
-    <header className="investors-header"><div><p className="investors-eyebrow">ASMA AFGHAN</p><h1>{title || plural}</h1><p className="investors-subtitle">{singular} records and inheritance contacts.</p></div><button className="add-investor-button" onClick={() => { setForm(blank); setEditingId(null); setModalOpen(true) }}>+ Add {singular}</button></header>
+    <header className="investors-header"><div>{!embedded && <p className="investors-eyebrow">ASMA AFGHAN</p>}<Heading>{title || plural}</Heading><p className="investors-subtitle">{singular} records and inheritance contacts.</p></div><button className="add-investor-button" onClick={() => { setForm(blank); setEditingId(null); setModalOpen(true) }}>+ Add {singular}</button></header>
     {error && <div className="investors-alert" role="alert">{error}</div>}
     {summary}
     <div className="investor-list-heading"><h2>{plural}</h2><span>{visible.length} {visible.length === 1 ? 'person' : 'people'}</span><label className="investor-search"><span className="sr-only">Search {plural}</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${plural}`} /></label></div>

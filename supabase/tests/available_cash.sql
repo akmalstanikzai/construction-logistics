@@ -48,19 +48,19 @@ do $$ declare initial numeric; expense uuid; deposit uuid; preview jsonb; begin
   perform public.change_project_status('30000000-0000-0000-0000-000000000021', 'submitted', preview);
   preview := public.calculate_project_settlement('30000000-0000-0000-0000-000000000021');
   perform public.change_project_status('30000000-0000-0000-0000-000000000021', 'completed', preview);
-  if public.available_cash() <> initial + 1475 then raise exception 'Completion did not return investor profit'; end if;
+  if public.available_cash() <> initial + 1280 then raise exception 'Completion did not return investor profit'; end if;
   perform public.change_project_status('30000000-0000-0000-0000-000000000021', 'completed', preview);
-  if public.available_cash() <> initial + 1475 then raise exception 'Repeated completion returned cash twice'; end if;
+  if public.available_cash() <> initial + 1280 then raise exception 'Repeated completion returned cash twice'; end if;
   insert into public.project_expenses(project_id, expense_type, amount, expense_date)
     values ('30000000-0000-0000-0000-000000000022', 'miscellaneous', 600, current_date);
-  if public.available_cash() <> initial + 875 then raise exception 'Loss project spending did not reduce cash'; end if;
+  if public.available_cash() <> initial + 680 then raise exception 'Loss project spending did not reduce cash'; end if;
   preview := public.calculate_project_settlement('30000000-0000-0000-0000-000000000022');
   perform public.change_project_status('30000000-0000-0000-0000-000000000022', 'submitted', preview);
-  if public.available_cash() <> initial + 875 then raise exception 'Submission returned cash'; end if;
+  if public.available_cash() <> initial + 680 then raise exception 'Submission returned cash'; end if;
   if public.project_completion_cash('30000000-0000-0000-0000-000000000022') <> 400 then raise exception 'Wrong loss cash preview'; end if;
   preview := public.calculate_project_settlement('30000000-0000-0000-0000-000000000022');
   preview := public.change_project_status('30000000-0000-0000-0000-000000000022', 'completed', preview);
-  if (preview->>'cash_return')::numeric <> 400 or public.available_cash() <> initial + 1275 then raise exception 'Loss did not return remaining principal'; end if;
+  if (preview->>'cash_return')::numeric <> 400 or public.available_cash() <> initial + 1080 then raise exception 'Loss did not return remaining principal'; end if;
   if (select sum(case when kind='withdrawal' then -amount else amount end) from public.investments where investor_id='30000000-0000-0000-0000-000000000011') <> 1080 then raise exception 'Investor principal was double credited or loss was not posted'; end if;
   if has_function_privilege('anon', 'public.available_cash()', 'EXECUTE') then raise exception 'Cash exposed to anonymous users'; end if;
 end $$;

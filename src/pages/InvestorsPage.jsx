@@ -8,6 +8,7 @@ import ProfilePhoto from '../components/ProfilePhoto'
 import { photoRequest } from '../lib/profilePhoto'
 import DocumentPreview from '../components/DocumentPreview'
 import { investmentTotals, investmentLabel } from '../lib/investmentBalance'
+import { loadInvestorPool, readPoolRows } from '../lib/investorPoolData'
 
 const emptyForm = {
   firstName: '',
@@ -43,6 +44,8 @@ function validDocument(file) {
 function InvestorsPage({ cash }) {
   const confirm = useConfirmation()
   const [investors, setInvestors] = useState([])
+  const [pool, setPool] = useState(null)
+  const [poolError, setPoolError] = useState('')
   const [facilitators, setFacilitators] = useState([])
   const [expandedInvestorId, setExpandedInvestorId] = useState(null)
   const [investorQuery, setInvestorQuery] = useState('')
@@ -66,17 +69,20 @@ function InvestorsPage({ cash }) {
   const [investmentError, setInvestmentError] = useFeedbackState('error')
   const workerUrl = import.meta.env.VITE_R2_WORKER_URL?.replace(/\/$/, '')
   const overall = investmentTotals(investors.flatMap((investor) => investor.investments))
+  const poolRows = new Map((pool?.rows || []).map((row) => [row.id, row]))
+  const balanceAmount = (value) => value == null ? 'Unavailable' : formatAmount(value)
   const visibleInvestors = investors.filter((investor) => `${investor.first_name} ${investor.last_name}`.toLocaleLowerCase().includes(investorQuery.trim().toLocaleLowerCase()))
 
   const loadInvestors = useCallback(async () => {
     window.dispatchEvent(new Event('cash-changed'))
-    const { data: investorRows, error: investorError } = await supabase
-      .from('investors')
-      .select('id, first_name, last_name, inheritor_name, investment_facilitator, facilitator_id, nic_r2_key, photo_r2_key, created_at')
-      .order('last_name', { ascending: true })
-      .order('first_name', { ascending: true })
-    if (investorError) {
-      setLoadError(investorError.message)
+    setPool(null)
+    setPoolError('')
+    let investorRows
+    try {
+      investorRows = await readPoolRows(supabase, 'investors', 'id, first_name, last_name, inheritor_name, investment_facilitator, facilitator_id, nic_r2_key, photo_r2_key, created_at')
+      investorRows.sort((a, b) => a.last_name.localeCompare(b.last_name) || a.first_name.localeCompare(b.first_name))
+    } catch (error) {
+      setLoadError(error.message)
       setLoading(false)
       return
     }
@@ -86,6 +92,7 @@ function InvestorsPage({ cash }) {
     setLoadError('')
     if (investorRows.length === 0) {
       setInvestors([])
+      setPool({ rows: [], cash: 0, invested: 0, total: 0, unavailableProjects: [], unallocated: 0 })
       setLoading(false)
       return
     }
@@ -99,14 +106,12 @@ function InvestorsPage({ cash }) {
       setLoading(false)
       return
     }
-    const { data: investments, error: investmentsError } = await supabase
-      .from('investments')
-      .select('id, investor_id, amount, investment_date, note, kind, created_at, settlement_project_id')
-      .in('investor_id', investorRows.map((investor) => investor.id))
-      .order('investment_date', { ascending: false })
-      .order('created_at', { ascending: false })
-    if (investmentsError) {
-      setLoadError(investmentsError.message)
+    let investments
+    try {
+      investments = await readPoolRows(supabase, 'investments', 'id, investor_id, amount, investment_date, note, kind, created_at, settlement_project_id')
+      investments.sort((a, b) => (b.investment_date || '').localeCompare(a.investment_date || '') || b.created_at.localeCompare(a.created_at))
+    } catch (error) {
+      setLoadError(error.message)
       setLoading(false)
       return
     }
@@ -122,11 +127,14 @@ function InvestorsPage({ cash }) {
       list.push(contact)
       contactsByInvestor.set(contact.investor_id, list)
     }
-    setInvestors(investorRows.map((investor) => ({
+    const nextInvestors = investorRows.map((investor) => ({
       ...investor,
       contacts: contactsByInvestor.get(investor.id) ?? [],
       investments: investmentsByInvestor.get(investor.id) ?? [],
-    })))
+    }))
+    setInvestors(nextInvestors)
+    try { setPool(await loadInvestorPool(supabase, nextInvestors)) }
+    catch (error) { setPoolError(`Investor cash and invested balances could not be loaded: ${error.message}`) }
     setLoading(false)
   }, [setLoadError])
 
@@ -446,7 +454,17 @@ function InvestorsPage({ cash }) {
 
       {loadError && <div className="investors-alert" role="alert">{loadError}</div>}
 
-      {!loading && <div className="investor-overview investor-cash-overview" aria-label="Investment overview"><div><span>Investors</span><strong>{investors.length}</strong></div><div><span>Current investment balance</span><strong>{formatAmount(overall.balance)}</strong></div><div><span>Existing cash</span><strong>{cash === null ? 'Unavailable' : formatAmount(cash)}</strong></div></div>}
+      {!loading && <>
+        <div className="investor-overview investor-cash-overview" aria-label="Investment overview">
+          <div><span>Cash</span><strong>{balanceAmount(pool?.cash)}</strong></div>
+          <div><span>Invested balance</span><strong>{balanceAmount(pool?.invested)}</strong></div>
+          <div><span>Total invested balance</span><strong>{formatAmount(pool?.total ?? overall.balance)}</strong></div>
+        </div>
+        <p className="profit-help">Total invested balance = cash + invested balance. Expenses move investor cash into projects; returned principal moves it back. Completed project profit or loss updates the total. Investor shares use investment amounts and time; open project shares are estimates until submission.</p>
+        {poolError && <div className="investors-alert" role="alert">{poolError}</div>}
+        {!!pool?.unavailableProjects.length && <p className="investors-alert" role="status">Individual cash and invested balances are unavailable because project shares are missing: {pool.unavailableProjects.join(', ')}. Check project start dates and investor share history on the Profit & loss page.</p>}
+        {pool?.unallocated > 0 && <p className="investors-alert" role="status">{formatAmount(pool.unallocated)} of project principal has no recorded investor share. Individual cash and invested balances are unavailable until the project funding history is resolved.</p>}
+      </>}
 
       <div className="investor-list-heading"><h2>Investors</h2><span>{visibleInvestors.length} {visibleInvestors.length === 1 ? 'person' : 'people'}</span><label className="investor-search"><span className="sr-only">Search investors</span><input type="search" value={investorQuery} onChange={(event) => setInvestorQuery(event.target.value)} placeholder="Search investors" /></label></div>
       {loading ? <div className="investors-state"><span className="loader" /></div> : investors.length === 0 ? (
@@ -464,6 +482,7 @@ function InvestorsPage({ cash }) {
             const investorPhones = phoneList(investor.contacts, 'investor')
             const inheritorPhones = phoneList(investor.contacts, 'inheritor')
             const totals = investmentTotals(investor.investments)
+            const balances = poolRows.get(investor.id)
             const expanded = expandedInvestorId === investor.id
             return (
               <ProfilePhoto key={investor.id} kind="investors" person={investor} onChanged={loadInvestors}>{({ portrait, controls }) => <article className="investor-card">
@@ -472,7 +491,7 @@ function InvestorsPage({ cash }) {
                   <div className="investor-name"><h2>{investor.first_name} {investor.last_name}</h2><span>Investor</span></div>
 
                 </div>
-                <div className="investor-summary"><div><span>Current balance</span><strong>{formatAmount(totals.balance)}</strong></div><div><span>Added</span><strong>{formatAmount(totals.added)}</strong></div><div><span>Withdrawn</span><strong>{formatAmount(totals.withdrawn)}</strong></div></div>
+                <div className="investor-summary"><div><span>Cash</span><strong>{balanceAmount(balances?.cash)}</strong></div><div><span>Invested balance</span><strong>{balanceAmount(balances?.invested)}</strong></div><div><span>Total invested balance</span><strong>{formatAmount(balances?.total ?? totals.balance)}</strong></div></div>
                 <CardActions><CardActionGroup label="Record"><button type="button" className="investor-expand" aria-expanded={expanded} onClick={() => setExpandedInvestorId(expanded ? null : investor.id)}>{expanded ? 'Hide details' : 'View details'} <span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button><button type="button" onClick={() => editInvestor(investor)}>Edit investor</button><button type="button" className="record-delete" onClick={() => deleteInvestor(investor)}>Delete investor</button></CardActionGroup><CardActionGroup label="NID document">{investor.nic_r2_key ? <button className="nic-button" onClick={() => previewNic(investor)} disabled={downloadingId === investor.id}>
                     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5v10m0 0 3.5-3.5M10 12.5 6.5 9M3 14v3h14v-3" /></svg>
                     {downloadingId === investor.id ? 'Loading…' : 'View NID'}
@@ -486,7 +505,7 @@ function InvestorsPage({ cash }) {
                   <div><span className="detail-label">Inheritor</span><p>{investor.inheritor_name}</p></div>
                   <div><span className="detail-label">Inheritor numbers</span><p>{displayPhones(inheritorPhones)}</p></div>
                 </div>
-                <div className="investment-section"><p className="profit-help">Project profit credited: {formatAmount(totals.profit)} · Project loss deducted: {formatAmount(totals.loss)}. Completed project entries are permanent.</p>
+                <div className="investment-section"><p className="profit-help">Added: {formatAmount(totals.added)} · Withdrawn: {formatAmount(totals.withdrawn)}</p><p className="profit-help">Project profit credited: {formatAmount(totals.profit)} · Project loss deducted: {formatAmount(totals.loss)}. Completed project entries are permanent.</p>
                   <div className="investment-heading"><div><h3>Investment history</h3><p>{investor.investments.length} {investor.investments.length === 1 ? 'transaction' : 'transactions'}</p></div><div className="investment-buttons"><button className="cancel-button" onClick={() => getReport(investor)}>Download report PDF</button><button className="add-investor-button" onClick={() => { setEditingInvestmentId(null); setInvestmentKind('deposit'); setInvestmentInvestor(investor); setInvestmentError(''); setInvestmentForm({ amount: '', date: '', note: '' }) }}>+ Add investment</button><button className="cancel-button" onClick={() => { setEditingInvestmentId(null); setInvestmentKind('withdrawal'); setInvestmentInvestor(investor); setInvestmentError(''); setInvestmentForm({ amount: '', date: '', note: '' }) }} disabled={totals.balance <= 0}>Take investment</button></div></div>
                   {investor.investments.length === 0 ? <p className="investment-empty">No investments recorded yet.</p> : <div className="investment-list">{investor.investments.map((item) => <div className="investment-row" key={item.id}><div><strong>{investmentLabel(item)}: {Number(item.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><span>{item.investment_date}</span>{item.note && <p>{item.note}</p>}</div><div className="receipt-actions"><button onClick={() => getReceipt(investor, item, 'pdf')}>PDF receipt</button><button onClick={() => getReceipt(investor, item, 'jpg')}>JPG receipt</button><button disabled={Boolean(item.settlement_project_id)} onClick={() => editInvestment(investor, item)}>Edit</button><button className="record-delete" disabled={Boolean(item.settlement_project_id)} onClick={() => deleteInvestment(investor, item)}>Delete</button></div></div>)}</div>}
                 </div></div>}
