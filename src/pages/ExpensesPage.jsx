@@ -15,6 +15,8 @@ const types = [
   ['miscellaneous', 'Miscellaneous'],
   ['tax', 'Tax'],
 ]
+const statusLabels = { in_progress: 'In progress', submitted: 'Submitted', completed: 'Completed' }
+const projectBases = ['Muzarebah', 'Musharekah', 'Murabeha']
 const labels = Object.fromEntries(types)
 const workerUrl = import.meta.env.VITE_R2_WORKER_URL?.replace(/\/$/, '')
 const newExpense = () => ({ expense_date: '', amount: '', note: '', funding_partner_id: '', file: null })
@@ -36,7 +38,11 @@ function ExpensesPage({ cash }) {
   const [documents, setDocuments] = useState([])
   const [financialSettings, setFinancialSettings] = useState([])
   const [taxRate, setTaxRate] = useState('0')
-  const [projectId, setProjectId] = useState('')
+  const [selectedProjectId, setProjectId] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [baseFilter, setBaseFilter] = useState('')
+  const filteredProjects = projects.filter((item) => (!statusFilter || item.status === statusFilter) && (!baseFilter || item.project_base === baseFilter))
+  const projectId = filteredProjects.find((item) => item.id === selectedProjectId)?.id || filteredProjects[0]?.id || ''
   const [activeType, setActiveType] = useState('')
   const [selectedType, setSelectedType] = useState('')
   const [form, setForm] = useState(newExpense)
@@ -67,7 +73,6 @@ function ExpensesPage({ cash }) {
       setExpenses(expenseResult.data)
       setDocuments(documentResult.data)
       setFinancialSettings(financialResult.data)
-      setProjectId((current) => current || projectResult.data[0]?.id || '')
     }
     setLoading(false)
   }, [setError])
@@ -219,6 +224,17 @@ function ExpensesPage({ cash }) {
     } catch (downloadError) { setError(downloadError.message) }
   }
 
+  function changeFilters(status, base) {
+    setStatusFilter(status)
+    setBaseFilter(base)
+    setActiveType('')
+    setSelectedType('')
+    setEditingExpenseId(null)
+    setForm(newExpense())
+    setNotice('')
+    setError('')
+  }
+
   const project = projects.find((item) => item.id === projectId)
   const expensesLocked = project?.status !== 'in_progress'
 
@@ -246,7 +262,14 @@ function ExpensesPage({ cash }) {
 
     {error && <div className="investors-alert" role="alert">{error}</div>}
     {loading ? <div className="investors-state"><span className="loader" /></div> : !projects.length ? <div className="investors-empty"><h2>No projects yet</h2><p>Add a project before recording expenses.</p></div> : <>
-      <div className="expense-toolbar"><label>Choose a project<select value={projectId} onChange={(event) => { setProjectId(event.target.value); setActiveType(''); setSelectedType(''); setNotice(''); setError('') }}>{projects.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.code_number}</option>)}</select></label><div className="profit-project-type"><span>Project type</span><strong>{project?.project_base || 'Not specified'}</strong></div><div className="expense-total"><span>Total recorded expenses</span><strong>{money(total)}</strong><small>{projectExpenses.length} recorded {projectExpenses.length === 1 ? 'entry' : 'entries'}{taxEnabled ? ' + tax' : ''}</small></div></div>
+      <div className="project-filters expense-project-filters" aria-label="Filter projects">
+        <label>Status<select disabled={busy} value={statusFilter} onChange={(event) => changeFilters(event.target.value, baseFilter)}><option value="">All statuses</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>Project base<select disabled={busy} value={baseFilter} onChange={(event) => changeFilters(statusFilter, event.target.value)}><option value="">All project bases</option>{projectBases.map((base) => <option key={base} value={base}>{base}</option>)}</select></label>
+        <p>{filteredProjects.length} matching {filteredProjects.length === 1 ? 'project' : 'projects'}</p>
+        {(statusFilter || baseFilter) && <button type="button" className="cancel-button" disabled={busy} onClick={() => changeFilters('', '')}>Clear filters</button>}
+      </div>
+      {!filteredProjects.length ? <div className="investors-empty" role="status"><h2>No matching projects</h2><p>Try another status or project base, or clear the filters to see all projects.</p></div> : <>
+      <div className="expense-toolbar"><label>Choose a project<select disabled={busy} value={projectId} onChange={(event) => { setProjectId(event.target.value); setActiveType(''); setSelectedType(''); setNotice(''); setError('') }}>{filteredProjects.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.code_number}</option>)}</select></label><div className="profit-project-type"><span>Project type</span><strong>{project?.project_base || 'Not specified'}</strong></div><div className="expense-total"><span>Total recorded expenses</span><strong>{money(total)}</strong><small>{projectExpenses.length} recorded {projectExpenses.length === 1 ? 'entry' : 'entries'}{taxEnabled ? ' + tax' : ''}</small></div></div>
       {expensesLocked && <p className="investors-alert" role="status">This project is {project?.status}. Expenses, attachments, expense types, and tax settings are read-only. Profit &amp; loss calculations remain available.</p>}
       {isMusharekah && <section className="funding-summary" aria-label="Expenses by funding source"><h2>Expenses by funding source</h2><p>Each source’s share of recorded expenses, including guarantees. These percentages determine profit and loss allocation. Calculated tax reduces the net result and is excluded from funding percentages.</p>{fundingTotals.map((source) => <div className="profit-line" key={source.id}><span>{source.name}</span><strong>{money(source.amount)} <small>({source.percentage.toFixed(2)}%)</small></strong></div>)}{taxAmount > 0 && <div className="profit-line"><span>Calculated tax (excluded from funding percentages)</span><strong>{money(taxAmount)}</strong></div>}</section>}
       <div className="expense-intro"><div><p className="expense-step">STEP 1 · CHOOSE A TYPE</p><h2>Expenses for {project?.name}</h2><p>{expensesLocked ? 'Choose an expense type to view its recorded entries.' : 'Switch on the types this project needs. Choose a type to view its entries.'}</p></div><span className="expense-enabled-count">{enabledTypes.length} of {availableTypes.length} enabled</span></div>
@@ -264,6 +287,7 @@ function ExpensesPage({ cash }) {
           return <div className="expense-record" key={item.id}><div><strong>{money(item.amount)}</strong><span>{item.expense_date}</span>{isMusharekah && <p>Paid from: {item.funding_partner_id ? fundingTotals.find((source) => source.id === item.funding_partner_id)?.name || 'Partner' : 'Investors balance'}</p>}{item.note && <p>{item.note}</p>}</div><div className="record-actions">{!expensesLocked && <><button type="button" onClick={() => editExpense(item)}>Edit</button><button type="button" className="record-delete" onClick={() => deleteExpense(item)}>Delete</button></>}{attachment && <><button type="button" onClick={() => previewDocument(attachment)}>View {attachment.file_name}</button>{!expensesLocked && <><button type="button" onClick={() => renameExpenseDocument(attachment)}>Rename attachment</button><button type="button" className="record-delete" onClick={async () => { if (!await confirm(`Delete ${attachment.file_name}?`)) return; try { await deleteExpenseDocument(attachment) } catch (deleteError) { setError(deleteError.message) } }}>Delete attachment</button></>}</>}</div></div>
         })}</div> : <div className="expense-detail-empty"><strong>No {labels[currentType].toLowerCase()} expenses yet</strong><p>{expensesLocked ? 'No expenses were recorded for this type before submission.' : selectedEnabled ? 'Use Add expense to record the first one.' : 'Switch this type on when the project needs it.'}</p></div>)}
       </div></div>
+      </>}
     </>}
     <DocumentPreview preview={preview} onClose={closePreview} />
     {activeType && !expensesLocked && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setActiveType('') }}><section className="investor-modal" role="dialog" aria-modal="true" aria-labelledby="expense-modal-title"><header className="modal-header"><div><p className="investors-eyebrow">{project?.name}</p><h2 id="expense-modal-title">{editingExpenseId ? 'Edit' : 'Add'} {labels[activeType]} expense</h2></div><button className="modal-close" disabled={busy} onClick={() => setActiveType('')} aria-label="Close">×</button></header><form className="investor-form" onSubmit={saveExpense}><p>Existing cash: <strong>{cash === null ? 'Unavailable' : money(cash)}</strong>. Tax does not deduct from cash. {isMusharekah && 'Partner-funded expenses do not deduct cash; only expenses paid from the investors balance use this cash.'}</p>{error && <p className="error-message form-error" role="alert">{error}</p>}<div className="form-two-col"><label>Date<input type="date" value={form.expense_date} onChange={(event) => setForm({ ...form, expense_date: event.target.value })} /></label><label>Amount<input type="number" min="0.01" step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></label></div>{isMusharekah && <label className="full-label">Paid from<select value={form.funding_partner_id} onChange={(event) => setForm({ ...form, funding_partner_id: event.target.value })}><option value="">Investors balance (deducts cash)</option>{projectPartners.map((person) => <option key={person.id} value={person.id}>{person.first_name} {person.last_name}</option>)}</select></label>}<label className="full-label investment-note-label">Note<textarea rows="3" value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} /></label><label className="expense-upload">Document attachment (optional)<input type="file" accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => setForm({ ...form, file: event.target.files?.[0] || null })} /><small>Up to 10 MB</small></label><footer className="modal-actions"><button type="button" className="cancel-button" disabled={busy} onClick={() => setActiveType('')}>Cancel</button><button type="submit" className="add-investor-button" disabled={busy}>{busy ? 'Saving…' : editingExpenseId ? 'Save changes' : 'Save expense'}</button></footer></form></section></div>}

@@ -705,3 +705,7 @@ form label { display: block; margin-bottom: 9px; font-size: 12px; color: #334a62
   .remuneration-split-form > button { width: 100%; min-height: 44px; }
   .remuneration-panel .remuneration-withdrawal-form { padding: 14px; }
 }
+
+.expense-project-filters { margin-top: 24px; margin-bottom: 0; }
+.expense-project-filters + .expense-toolbar { margin-top: 16px; }
+.expense-project-filters > button { min-height: 44px; margin-bottom: 0; }
