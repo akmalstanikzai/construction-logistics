@@ -89,7 +89,7 @@ do $$ declare preview jsonb; begin
  preview := public.calculate_project_settlement('10000000-0000-0000-0000-000000000024');
  if (preview->>'investor_pool')::numeric <> 62.15 then raise exception 'Muzarebah guarantee/charity/remuneration mismatch: %', preview; end if;
  preview := public.calculate_project_settlement('10000000-0000-0000-0000-000000000025');
- if (preview->>'investor_pool')::numeric <> 60 then raise exception 'Musharekah investor pool must exclude partner result'; end if;
+ if (preview->>'investor_pool')::numeric <> 46.80 then raise exception 'Musharekah investor pool must deduct charity/remuneration before excluding partner result'; end if;
  preview := public.calculate_project_settlement('10000000-0000-0000-0000-000000000026');
  if (preview->>'net_result')::numeric <> 90 or (preview->>'investor_pool')::numeric <> 70.2 then raise exception 'Tax/charity/remuneration mismatch'; end if;
  -- An expense changes the preview; the stale confirmation must fail.
@@ -133,5 +133,22 @@ do $$ declare pid uuid; preview jsonb; saved jsonb; begin
  saved := public.change_project_status(pid,'completed',saved);
  if (select sum(amount) from public.investments where settlement_project_id=pid) <> 0.01 then raise exception 'Cent rounding lost money'; end if;
  if (saved->'rows'->0->>'allocation')::numeric <> 0.01 then raise exception 'Cent rounding tie was not deterministic'; end if;
+end $$;
+-- Complete Musharekah with deductions and retain the frozen result on retries.
+do $$ declare pid uuid := '10000000-0000-0000-0000-000000000025'; preview jsonb; saved jsonb; begin
+ preview := public.calculate_project_settlement(pid);
+ saved := public.change_project_status(pid,'submitted',preview);
+ saved := public.change_project_status(pid,'completed',saved);
+ if (saved->>'investor_pool')::numeric <> 46.80 then raise exception 'Wrong net investor posting'; end if;
+ if (select investor_remuneration from public.project_remuneration where project_id=pid) <> 19.50 then raise exception 'Musharekah remuneration was not recorded'; end if;
+ if (saved->>'remuneration_separate')::numeric <> 19.50 then raise exception 'Remuneration must be separate from cash'; end if;
+ if public.calculate_project_settlement(pid) <> saved then raise exception 'Frozen Musharekah settlement changed'; end if;
+end $$;
+reset role;
+do $$ declare pid uuid := '10000000-0000-0000-0000-000000000025'; amount numeric; begin
+ select investor_remuneration into amount from private.project_remuneration_amounts(pid,-100);
+ if amount <> 0 then raise exception 'Loss must not earn remuneration'; end if;
+ select investor_remuneration into amount from private.project_remuneration_amounts(pid,0);
+ if amount <> 0 then raise exception 'Zero profit must not earn remuneration'; end if;
 end $$;
 rollback;
