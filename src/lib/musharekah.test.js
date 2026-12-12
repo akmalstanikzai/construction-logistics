@@ -40,3 +40,27 @@ test('keeps an unlisted payer visible and gives unfunded partners no allocation'
   assert.equal(rows.find((row) => row.id === 'unknown').allocation, -20)
   assert.ok(rows.filter((row) => row.id !== 'unknown').every((row) => row.allocation === 0))
 })
+
+test('deducts charity and remuneration only from the investors half of 40,000 profit', () => {
+  const funding = [{ amount: 20000 }, { funding_partner_id: 'a', amount: 20000 }]
+  const { rows } = allocateMusharekah(funding, partners, 40000, { charity_percentage: 2.5, investor_percentage: 20 })
+  assert.equal(rows.find((row) => row.id === '').allocation, 15600)
+  assert.equal(rows.find((row) => row.id === 'a').allocation, 20000)
+  assert.equal(rows.reduce((sum, row) => sum + row.allocation, 0), 35600)
+})
+
+test('partner-only profit, losses, zero profit and full deductions preserve partner shares', () => {
+  const rates = { charity_percentage: 100, investor_percentage: 100 }
+  assert.equal(allocateMusharekah([{ funding_partner_id: 'a', amount: 100 }], partners, 40000, rates).rows.find((row) => row.id === 'a').allocation, 40000)
+  for (const result of [-200, 0]) {
+    assert.deepEqual(allocateMusharekah(expenses, partners, result, rates), allocateMusharekah(expenses, partners, result))
+  }
+  const { rows } = allocateMusharekah(expenses, partners, 100, rates)
+  assert.deepEqual(rows.map((row) => row.allocation), [0, 50, 20])
+})
+
+test('rounds gross funding shares before investor deductions and keeps partners cents intact', () => {
+  const funding = [{ amount: 1 }, { funding_partner_id: 'a', amount: 1 }, { funding_partner_id: 'b', amount: 1 }]
+  const { rows } = allocateMusharekah(funding, partners, 0.05, { charity_percentage: 25, investor_percentage: 50 })
+  assert.deepEqual(rows.map((row) => row.allocation), [0, 0.02, 0.01])
+})
