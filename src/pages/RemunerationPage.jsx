@@ -37,6 +37,14 @@ export default function RemunerationPage() {
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- Load the server's completed remuneration and investment totals.
     load()
+    const timer = window.setInterval(load, 30000)
+    window.addEventListener('focus', load)
+    window.addEventListener('cash-changed', load)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', load)
+      window.removeEventListener('cash-changed', load)
+    }
   }, [load])
   return <div className="investors-page remuneration-page">
     <header className="investors-header"><div><p className="investors-eyebrow">ASMA AFGHAN</p><h1>Remuneration</h1><p className="investors-subtitle">Choose an operation to view balances, manage percentages, or record a payment.</p></div></header>

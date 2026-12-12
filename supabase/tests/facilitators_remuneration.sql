@@ -70,9 +70,21 @@ do $$ declare inv uuid; second_inv uuid; preview jsonb; row record; before_cash 
  perform public.change_project_status('70000000-0000-0000-0000-000000000025','submitted',preview);
  perform public.change_project_status('70000000-0000-0000-0000-000000000025','completed',preview);
  select * into row from public.project_remuneration where project_id='70000000-0000-0000-0000-000000000025';
- if row.investor_remuneration<>0 or row.company_remuneration<>0 then raise exception 'Musharekah invented remuneration'; end if;
+ if row.investor_remuneration is distinct from 17.55 or row.company_remuneration is distinct from 0 then raise exception 'Musharekah remuneration missing or incorrect: %',row; end if;
  balances:=public.remuneration_balance();
- if (balances->>'investor_remuneration')::numeric<>150.47 or (balances->>'company_remuneration')::numeric<>79.66 or (balances->>'total')::numeric<>230.13 or (balances->>'project_count')::int<>5 then raise exception 'Wrong remuneration aggregate: %',balances; end if;
+ if (balances->>'investor_remuneration')::numeric<>168.02 or (balances->>'company_remuneration')::numeric<>79.66 or (balances->>'total')::numeric<>247.68 or (balances->>'project_count')::int<>5 then raise exception 'Wrong remuneration aggregate: %',balances; end if;
+ -- These are the exact RPCs used by the Remuneration page. All three
+ -- project types must appear in earned, unallocated, and distributable totals.
+ balances:=public.remuneration_distribution_status();
+ if (balances->>'earned')::numeric<>247.68 or (balances->>'balance')::numeric<>247.68
+  or (balances->>'unallocated')::numeric<>247.68 then raise exception 'Completed remuneration missing from page balances: %',balances; end if;
+ perform public.save_remuneration_split(40,60);
+ balances:=public.remuneration_distribution_status();
+ if (balances->>'earned')::numeric<>247.68 or (balances->>'balance')::numeric<>247.68
+  or (balances->>'unallocated')::numeric<>0
+  or (balances->'company'->>'earned')::numeric<>99.07
+  or (select sum((value->>'earned')::numeric) from jsonb_array_elements(balances->'facilitators'))<>148.61
+ then raise exception 'Completed earnings did not reach recipient remuneration: %',balances; end if;
  -- Changing the linked facilitator reattributes linked investor totals, not cash.
  before_cash:=public.available_cash();
  select investment_balance into before_balance from public.facilitator_investment_totals() where facilitator_id='70000000-0000-0000-0000-000000000011';
