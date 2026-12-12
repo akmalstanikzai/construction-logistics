@@ -24,7 +24,7 @@ do $$ declare inv1 uuid; inv2 uuid; preview jsonb; state jsonb; before_cash nume
  begin
   perform public.save_remuneration_split(60,50);
   raise exception 'Expected percentage validation';
- exception when raise_exception then if SQLERRM not like 'Company and facilitator percentages%' then raise; end if; end;
+ exception when raise_exception then if SQLERRM not like 'Manager and facilitator percentages%' then raise; end if; end;
  before_cash:=public.available_cash();
  update public.investors set facilitator_id='90000000-0000-0000-0000-000000000012' where id=inv1;
  begin
@@ -33,8 +33,8 @@ do $$ declare inv1 uuid; inv2 uuid; preview jsonb; state jsonb; before_cash nume
  exception when raise_exception then
   if SQLERRM <> 'Facilitators with saved remuneration shares cannot be deleted.' then raise; end if;
  end;
- perform public.save_remuneration_split(40,60);
  update public.investors set facilitator_id='90000000-0000-0000-0000-000000000011' where id=inv1;
+ perform public.save_remuneration_split(40,60);
  if public.available_cash()<>before_cash then raise exception 'Saving percentages changed cash'; end if;
  state:=public.remuneration_distribution_status();
  if (state->'company'->>'balance')::numeric<>78 or (state->>'unallocated')::numeric<>0 then raise exception 'Initial split did not allocate existing remuneration'; end if;
@@ -65,7 +65,7 @@ do $$ declare inv1 uuid; inv2 uuid; preview jsonb; state jsonb; before_cash nume
  perform public.change_project_status('90000000-0000-0000-0000-000000000022','completed',preview);
  perform public.change_project_status('90000000-0000-0000-0000-000000000022','completed',preview);
  if (select amount from public.remuneration_allocations where project_id='90000000-0000-0000-0000-000000000022' and recipient='company')<>117 then raise exception 'Future company percentage not applied'; end if;
- if (select amount from public.remuneration_allocations where project_id='90000000-0000-0000-0000-000000000022' and facilitator_id='90000000-0000-0000-0000-000000000011')<>31.2 then raise exception 'Future introduced investment weights wrong'; end if;
+ if (select amount from public.remuneration_allocations where project_id='90000000-0000-0000-0000-000000000022' and facilitator_id='90000000-0000-0000-0000-000000000011')<>round(78*(select investment_balance from public.facilitator_investment_totals() where facilitator_id='90000000-0000-0000-0000-000000000011')/(select sum(investment_balance) from public.facilitator_investment_totals()),2) then raise exception 'Future current investment weights wrong'; end if;
  state:=public.remuneration_distribution_status();
  if (state->>'balance')::numeric<>310.75 or (state->'company'->>'balance')::numeric<>145 then raise exception 'Unpaid totals incorrect: %',state; end if;
  if public.available_cash()<>6560 then raise exception 'Completion returned remuneration twice'; end if;

@@ -6,8 +6,8 @@ const money = (value) => Number(value || 0).toLocaleString('en-US', { minimumFra
 
 const operations = {
   overview: { title: 'Remuneration balances', label: 'View balances', description: 'Review earned, paid, and unpaid remuneration. Payments use only this separate remuneration pool.' },
-  percentages: { title: 'Set distribution percentages', label: 'Change settings', description: 'Choose how remuneration is divided between the company and facilitators. Saving percentages does not make a payment.' },
-  payments: { title: 'Make a remuneration payment', label: 'Record a payment', description: 'Choose the company or a facilitator below, then enter the amount and payment date.' },
+  percentages: { title: 'Set distribution percentages', label: 'Change settings', description: 'Choose how remuneration is divided between the Manager and facilitators. Saving percentages does not make a payment.' },
+  payments: { title: 'Make a remuneration payment', label: 'Record a payment', description: 'Choose the Manager or a facilitator below, then enter the amount and payment date.' },
   history: { title: 'Payment history', label: 'View records', description: 'Review the latest 50 recorded payments. These amounts have already been deducted from remuneration.' },
 }
 
@@ -57,7 +57,7 @@ export default function RemunerationDistribution({ facilitatorTotals, view = 'ov
     event.preventDefault(); setError(''); setNotice('')
     const company = Number(rates.company); const facilitators = Number(rates.facilitators)
     if (rates.company === '' || rates.facilitators === '' || !Number.isFinite(company) || !Number.isFinite(facilitators) || company < 0 || facilitators < 0 || company > 100 || facilitators > 100 || Math.abs(company + facilitators - 100) > 0.00001) {
-      setError('Company and facilitator percentages must total 100%.'); return
+      setError('Manager and facilitator percentages must total 100%.'); return
     }
     setBusy(true)
     try {
@@ -88,7 +88,7 @@ export default function RemunerationDistribution({ facilitatorTotals, view = 'ov
   }
   function startPayment(recipient, person) {
     setError(''); setNotice('')
-    setPayment({ id: crypto.randomUUID(), recipient, facilitatorId: recipient === 'company' ? null : person.id, name: recipient === 'company' ? 'Company' : person.name, payable: Number(person.payable), amount: '', date: '', note: '' })
+    setPayment({ id: crypto.randomUUID(), recipient, facilitatorId: recipient === 'company' ? null : person.id, name: recipient === 'company' ? 'Manager' : person.name, payable: Number(person.payable), amount: '', date: '', note: '' })
   }
 
   return <section className="remuneration-distribution remuneration-panel" aria-labelledby={`remuneration-${view}-title`}>
@@ -97,19 +97,19 @@ export default function RemunerationDistribution({ facilitatorTotals, view = 'ov
 
     {!status ? <p role="status">Loading remuneration balances…</p> : <>
       {view === 'percentages' && <>
-      <p className="remuneration-saved-split">{status.company_percentage === null ? 'No distribution percentages have been saved yet.' : `Saved split: Company ${status.company_percentage}% · Facilitators ${status.facilitator_percentage}%`}</p>
+      <p className="remuneration-saved-split">{status.company_percentage === null ? 'No distribution percentages have been saved yet.' : `Saved split: Manager ${status.company_percentage}% · Facilitators ${status.facilitator_percentage}%`}</p>
       <form className="remuneration-split-form" onSubmit={saveRates}>
-        <label>Company percentage<input type="number" required min="0" max="100" step="0.01" disabled={busy} value={rates.company} onChange={(event) => updateRate('company', event.target.value)} /><span>%</span></label>
+        <label>Manager percentage<input type="number" required min="0" max="100" step="0.01" disabled={busy} value={rates.company} onChange={(event) => updateRate('company', event.target.value)} /><span>%</span></label>
         <label>Facilitator pool percentage<input type="number" required min="0" max="100" step="0.01" disabled={busy} value={rates.facilitators} onChange={(event) => updateRate('facilitators', event.target.value)} /><span>%</span></label>
         <button type="submit" className="add-investor-button" disabled={busy}>{busy ? 'Saving…' : 'Save percentages'}</button>
       </form>
-      <p className="profit-help">Changing either percentage automatically adjusts the other to total 100%. Both remuneration sources form one pool. The facilitator pool is divided by the investment brought recorded at completion, excluding project profit credits. Those weights stay fixed even if investments or facilitator links change later. {status.company_percentage === null ? 'The first save also allocates existing remuneration once.' : 'Changes apply only to future completed projects; existing shares stay fixed.'}</p>
+      <p className="profit-help">Changing either percentage automatically adjusts the other to total 100%. Both remuneration sources form one pool. The facilitator pool is divided by the current investment balance of linked investors, including withdrawals and posted project profit or loss. Balances are captured when a project is completed, or when the initial percentages are saved for existing earnings. Already allocated shares stay fixed. {status.company_percentage === null ? 'The first save also allocates existing remuneration once.' : 'Changes apply only to future completed projects; existing shares stay fixed.'}</p>
       </>}
       {view === 'overview' && <div className="remuneration-overview"><div><span>Remuneration earned</span><strong>{money(status.earned)}</strong></div><div><span>Unpaid remuneration</span><strong>{money(status.balance)}</strong></div><div><span>Remuneration paid</span><strong>{money(status.paid)}</strong></div></div>}
       {(view === 'overview' || view === 'percentages') && Number(status.unallocated) > 0 && <p className="profit-help">Unallocated remuneration: <strong>{money(status.unallocated)}</strong>. {status.company_percentage === null ? 'Save the initial percentages to allocate this balance.' : 'No linked investment was available for this facilitator pool when it was earned. It remains unallocated.'}</p>}
       {view === 'payments' && <>
       <div className="musharekah-table-wrap"><table className="musharekah-table"><caption className="sr-only">Remuneration shares and amounts available to pay</caption><thead><tr><th scope="col">Recipient</th><th scope="col">Earned share</th><th scope="col">Paid</th><th scope="col">Unpaid balance</th><th scope="col">Payable now</th><th scope="col">Action</th></tr></thead><tbody>
-        {[{ ...status.company, name: 'Company', id: 'company' }, ...status.facilitators].map((person) => <tr key={person.id}><th scope="row">{person.name}</th><td>{money(person.earned)}</td><td>{money(person.paid)}</td><td>{money(person.balance)}</td><td>{money(person.payable)}</td><td><button type="button" className="cancel-button" disabled={busy || Number(person.payable) <= 0} onClick={() => startPayment(person.id === 'company' ? 'company' : 'facilitator', person)}>{person.id === 'company' ? 'Pay company' : 'Pay facilitator'}</button></td></tr>)}
+        {[{ ...status.company, name: 'Manager', id: 'company' }, ...status.facilitators].map((person) => <tr key={person.id}><th scope="row">{person.name}</th><td>{money(person.earned)}</td><td>{money(person.paid)}</td><td>{money(person.balance)}</td><td>{money(person.payable)}</td><td><button type="button" className="cancel-button" disabled={busy || Number(person.payable) <= 0} onClick={() => startPayment(person.id === 'company' ? 'company' : 'facilitator', person)}>{person.id === 'company' ? 'Pay Manager' : 'Pay facilitator'}</button></td></tr>)}
       </tbody></table></div>
       <p className="profit-help">Remuneration is separate from cash and investor balances. Payments reduce only the recipient’s unpaid remuneration and this remuneration pool.</p>
       {payment && <form className="investor-form remuneration-withdrawal-form" onSubmit={payRemuneration}>
@@ -121,7 +121,7 @@ export default function RemunerationDistribution({ facilitatorTotals, view = 'ov
       </form>}
       </>}
       {view === 'history' && <>
-      {history.length ? <ul className="installment-history">{history.map((item) => <li key={item.id}><div><strong>{item.recipient === 'company' ? 'Company' : `${item.facilitators?.first_name || ''} ${item.facilitators?.last_name || ''}`} · {money(item.amount)}</strong><span>{item.withdrawal_date}</span></div>{item.note && <p>{item.note}</p>}</li>)}</ul> : <p className="investment-empty">No remuneration payments recorded.</p>}
+      {history.length ? <ul className="installment-history">{history.map((item) => <li key={item.id}><div><strong>{item.recipient === 'company' ? 'Manager' : `${item.facilitators?.first_name || ''} ${item.facilitators?.last_name || ''}`} · {money(item.amount)}</strong><span>{item.withdrawal_date}</span></div>{item.note && <p>{item.note}</p>}</li>)}</ul> : <p className="investment-empty">No remuneration payments recorded.</p>}
       </>}
     </>}
   </section>
