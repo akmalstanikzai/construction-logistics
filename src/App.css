@@ -724,3 +724,5 @@ form label { display: block; margin-bottom: 9px; font-size: 12px; color: #334a62
   .projects-page .project-card-summary { gap: 8px; }
   .projects-page .project-card-summary span { line-height: 1.4; }
 }
+
+.profit-submit { margin-top:22px; }
