@@ -33,6 +33,10 @@ function Sidebar({ onSignOut, page, onNavigate }) {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 15l4-4 3 2 5-7M18 6h-4m4 0v4" /></svg>
           <span>Profit & loss</span>
         </a>
+        <a className={`sidebar-link ${page === 'settings' ? 'active' : ''}`} href="#settings" aria-label="Settings" aria-current={page === 'settings' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); onNavigate('settings') }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6M16 14v6" /></svg>
+          <span>Settings</span>
+        </a>
       </nav>
       <button className="sidebar-sign-out" onClick={onSignOut} aria-label="Sign out">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m9-8h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7" /></svg>
